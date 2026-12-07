@@ -319,7 +319,7 @@ fn terminalIsDark(&a app) bool {
     }
 }
 
-fn syncWindowChrome(&runtime singularity.Runtime, &a app) void {
+fn syncWindowChrome(runtime singularity.Runtime, &a app) void {
     const dark = a.hostShell || terminalIsDark(&a)
     var wanted = 0
     if dark {

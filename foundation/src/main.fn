@@ -402,7 +402,7 @@ fn handleEdit(&a app, code u64, focused String) bool {
     false
 }
 
-fn handleMenu(&runtime singularity.Runtime, &a app, code u64) void {
+fn handleMenu(runtime singularity.Runtime, &a app, code u64) void {
     if handleNew(&a, code) return
     if code == openSettingsCode() {
         discard singularity.OpenAppSettings(schemaId())
@@ -420,10 +420,10 @@ fn handleMenu(&runtime singularity.Runtime, &a app, code u64) void {
         zoom(&a, 0)
         return
     }
-    handleWindowMenu(&runtime, &a, code)
+    handleWindowMenu(runtime, &a, code)
 }
 
-fn handleWindowMenu(&runtime singularity.Runtime, &a app, code u64) void {
+fn handleWindowMenu(runtime singularity.Runtime, &a app, code u64) void {
     if code == cheatsheetCode() {
         toggleCheatsheet(&a)
         return
@@ -443,7 +443,7 @@ fn handleWindowMenu(&runtime singularity.Runtime, &a app, code u64) void {
     a.dark = runtime.AppDark()
     a.accentHex = runtime.Accent()
     refreshAccent(&a)
-    syncWindowChrome(&runtime, &a)
+    syncWindowChrome(runtime, &a)
     applySettingsToAll(&a)
 }
 
@@ -553,7 +553,7 @@ fn handleWidgetItem(&a app, code u64, item gobject.Object) void {
     handleLists(&a, code, name)
 }
 
-fn handlePlain(&runtime singularity.Runtime, &a app, code u64) void {
+fn handlePlain(runtime singularity.Runtime, &a app, code u64) void {
     if code == activateCode() {
         activate(&a)
         return
@@ -583,11 +583,11 @@ fn handlePlain(&runtime singularity.Runtime, &a app, code u64) void {
         cheatFirst(&a)
         return
     }
-    handleMenu(&runtime, &a, code)
+    handleMenu(runtime, &a, code)
 }
 
 fn handle(
-    &runtime singularity.Runtime,
+    runtime singularity.Runtime,
     &a app,
     code u64,
     item Option<gobject.Object>
@@ -603,13 +603,13 @@ fn handle(
             handleItem(&a, code, found)
         }
         None: {
-            handlePlain(&runtime, &a, code)
+            handlePlain(runtime, &a, code)
         }
     }
 }
 
 fn newApp(
-    &runtime singularity.Runtime,
+    runtime singularity.Runtime,
     application singularity.Application,
     settings gio.Settings,
     hostShell bool
@@ -680,7 +680,7 @@ fn main(args [String]) i32 {
         at += 1
     }
     const hostShell = arguments.Contains("--host-shell")
-    var runtime = singularity.Start(applicationId(), "Leafs")
+    const runtime = singularity.Start(applicationId(), "Leafs")
     const emitter = runtime.Emitter()
     const application = singularity.NewApplication(
         applicationId(),
@@ -689,36 +689,37 @@ fn main(args [String]) i32 {
         activateCode(),
         commandLineCode()
     )
-    const remote = application.Register(arguments)
-    match remote {
-        Some(status): {
-            return status
+    return singularity.RunApplication(
+        $application,
+        arguments,
+        fn(application singularity.Application) i32 capture(
+            $runtime,
+            hostShell
+        ) {
+            const found = singularity.AppSettings(schemaId())
+            match found {
+                Some(settings): {
+                    return run(runtime, application, settings, hostShell)
+                }
+                None: {
+                    return 1
+                }
+            }
+            1
         }
-        None: {}
-    }
-    var status = 1
-    const found = singularity.AppSettings(schemaId())
-    match found {
-        Some(settings): {
-            status = run(&runtime, application, settings, hostShell, arguments)
-        }
-        None: {}
-    }
-    singularity.EndApplication($application)
-    status
+    )
 }
 
 fn run(
-    &runtime singularity.Runtime,
+    runtime singularity.Runtime,
     application singularity.Application,
     settings gio.Settings,
-    hostShell bool,
-    arguments texts.List
+    hostShell bool
 ) i32 {
     const emitter = runtime.Emitter()
     singularity.LoadCssUnderTheme(leafsCss())
     installTileIcon()
-    var state = newApp(&runtime, application, settings, hostShell)
+    var state = newApp(runtime, application, settings, hostShell)
     refreshAccent(&state)
     if hostShell {
         runtime.ForceAccent(hostShellAccent())
@@ -739,16 +740,15 @@ fn run(
     )
     watchLook(settings, emitter)
     runtime.NotifyThemeChanges(themeChangedCode())
-    syncWindowChrome(&runtime, &state)
+    syncWindowChrome(runtime, &state)
     syncMenuInWindow(&state)
-    commandLine(&state, arguments)
     while !state.quit {
         const next = runtime.Next()
         match next {
             Some(event): {
                 var taken = $event
                 const item = replace taken.Item with .None
-                handle(&runtime, &state, taken.Code, item)
+                handle(runtime, &state, taken.Code, item)
             }
             None: {
                 state.quit = true
