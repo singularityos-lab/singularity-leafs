@@ -411,6 +411,9 @@ fn shellEnvironment(id String) String {
         "LEAFS_COMMAND_STATE_FILE",
         commandPath(id)
     )
+    const prompt = stateDirectory() + "/prompt.sh"
+    discard singularity.WritePrivateFile(prompt, promptScript())
+    entries = singularity.SetEnvironment(entries, "LEAFS_PROMPT_FILE", prompt)
     singularity.NulSeparated(entries)
 }
 
