@@ -1,0 +1,1264 @@
+package leafs
+
+import std.text
+import sit.gio
+import sit.glib
+import sit.gobject
+import sit.gtk
+import texts
+import vt.gtk as terminal
+import singularity
+
+fn focusedLeafOf(&a app) String {
+    a.focusedLeaf()
+}
+
+fn updateEditActions(&a app) void {
+    const focused = a.focusedLeaf()
+    var selection = false
+    const taken = a.takeLeaf(focused)
+    match taken {
+        Some(item): {
+            var held = $item
+            selection = held.screen.HasSelection()
+            a.putLeaf($held)
+        }
+        None: {}
+    }
+    if !isNull(a.copyAction) {
+        gio.SimpleActionFrom(a.copyAction, false).SetEnabled(selection)
+    }
+    if !isNull(a.detachAction) {
+        gio.SimpleActionFrom(a.detachAction, false).SetEnabled(
+            a.order.Len() > 1
+        )
+    }
+}
+
+fn dropLeaf(&a app, id String) void {
+    const taken = a.takeLeaf(id)
+    match taken {
+        Some(item): {
+            var held = $item
+            held.PrepareClose()
+            discard held
+        }
+        None: {}
+    }
+    a.order = a.order.Without(id)
+}
+
+fn removeLeafFromLayout(&a app, id String, flower String) bool {
+    const cellId = a.leafCell(id)
+    const empty = removeFromCell(&a, cellId, id)
+    if empty {
+        removeCellFromFlower(&a, flower, cellId)
+    }
+    dropLeaf(&a, id)
+    empty
+}
+
+fn closeLeaf(&a app, id String) void {
+    if !a.order.Contains(id) return
+    const flower = a.leafFlower(id)
+    const siblings = a.leavesIn(flower)
+    if flower == a.mainId && a.order.Len() == 1 {
+        persistLeaf(&a, id)
+        saveSession(&a)
+        prepareLeaf(&a, id)
+        closeWindow(&a, flower)
+        return
+    }
+    if siblings == 1 {
+        discard removeLeafFromLayout(&a, id, flower)
+        if flower != a.mainId {
+            destroyFlower(&a, flower)
+        }
+        if flower == a.mainId {
+            rebuild(&a, flower)
+        }
+        saveSession(&a)
+        return
+    }
+    if removeLeafFromLayout(&a, id, flower) {
+        rebuild(&a, flower)
+    }
+    saveSession(&a)
+}
+
+fn persistLeaf(&a app, id String) void {
+    const taken = a.takeLeaf(id)
+    match taken {
+        Some(item): {
+            var held = $item
+            held.PersistState()
+            a.putLeaf($held)
+        }
+        None: {}
+    }
+}
+
+fn prepareLeaf(&a app, id String) void {
+    const taken = a.takeLeaf(id)
+    match taken {
+        Some(item): {
+            var held = $item
+            held.PrepareClose()
+            a.putLeaf($held)
+        }
+        None: {}
+    }
+}
+
+fn closeWindow(&a app, flower String) void {
+    const taken = a.takeFlower(flower)
+    match taken {
+        Some(item): {
+            var held = $item
+            const window = held.window.Window.Pointer()
+            a.putFlower($held)
+            gtk.WindowFrom(window, false).Close()
+        }
+        None: {}
+    }
+}
+
+fn destroyFlower(&a app, flower String) void {
+    const cells = a.flowerCells(flower)
+    var index = 0
+    while index < cells.Len() {
+        const leaves = a.cellLeaves(cells.At(index))
+        var at = 0
+        while at < leaves.Len() {
+            dropLeaf(&a, leaves.At(at))
+            at += 1
+        }
+        dropCell(&a, cells.At(index))
+        index += 1
+    }
+    const taken = a.takeFlower(flower)
+    match taken {
+        Some(item): {
+            var held = $item
+            held.window.Window.Destroy()
+            discard held
+        }
+        None: {}
+    }
+    a.flowerOrder = a.flowerOrder.Without(flower)
+    if flower == a.mainId {
+        a.mainId = ""
+    }
+    if a.flowerOrder.Len() == 0 {
+        a.quit = true
+    }
+}
+
+fn windowClosed(&a app, flower String) void {
+    saveSession(&a)
+    const cells = a.flowerCells(flower)
+    var index = 0
+    while index < cells.Len() {
+        const leaves = a.cellLeaves(cells.At(index))
+        var at = 0
+        while at < leaves.Len() {
+            prepareLeaf(&a, leaves.At(at))
+            at += 1
+        }
+        index += 1
+    }
+    destroyFlower(&a, flower)
+}
+
+fn closeAllWindows(&a app) void {
+    saveSession(&a)
+    const flowers = copyTexts(a.flowerOrder)
+    var index = 0
+    while index < flowers.Len() {
+        const flower = flowers.At(index)
+        index += 1
+        if flower == a.mainId continue
+        windowClosed(&a, flower)
+    }
+    const main = text.Copy(a.mainId)
+    if main != "" {
+        windowClosed(&a, main)
+    }
+}
+
+fn pauseLeaf(&a app, id String, pause bool) void {
+    const taken = a.takeLeaf(id)
+    match taken {
+        Some(item): {
+            var held = $item
+            held.Pause(pause)
+            a.putLeaf($held)
+        }
+        None: {}
+    }
+}
+
+fn pauseAll(&a app, pause bool) void {
+    const ids = copyTexts(a.order)
+    var index = 0
+    while index < ids.Len() {
+        pauseLeaf(&a, ids.At(index), pause)
+        index += 1
+    }
+}
+
+fn togglePause(&a app, id String) void {
+    const facts = factsOf(&a, id)
+    pauseLeaf(&a, id, !facts.paused)
+}
+
+fn leafAction(&a app, id String, kind i32) void {
+    const taken = a.takeLeaf(id)
+    match taken {
+        Some(item): {
+            var held = $item
+            if kind == 0 && held.screen.HasSelection() {
+                held.screen.Copy()
+            }
+            if kind == 1 {
+                smartPaste(&held, a.emitter)
+            }
+            if kind == 2 {
+                held.screen.SelectAll()
+            }
+            if kind == 3 {
+                held.screen.Reset(true)
+            }
+            a.putLeaf($held)
+        }
+        None: {}
+    }
+}
+
+fn smartPaste(&held leaf, emitter singularity.Emitter) void {
+    if !singularity.ClipboardHasOnlyImage(held.screen.Widget()) {
+        held.screen.Paste()
+        return
+    }
+    singularity.SaveClipboardImage(
+        held.screen.Widget(),
+        pasteFolder(),
+        held.id,
+        emitter,
+        pasteImageCode()
+    )
+}
+
+fn pasteFolder() String {
+    const ush = glib.GetUserRuntimeDir() + "/ush"
+    if singularity.IsFolder(ush) return ush + "/paste"
+    glib.GetTmpDir() + "/leafs-pasted"
+}
+
+fn pastedImage(&a app, message String) void {
+    const newline = findFirst(message, "\n")
+    if newline < 0 return
+    const id = before(message, offset(newline))
+    const path = after(message, offset(newline) + 1)
+    const taken = a.takeLeaf(id)
+    match taken {
+        Some(item): {
+            var held = $item
+            if path == "" {
+                held.screen.Paste()
+            }
+            if path != "" {
+                held.screen.Write(glib.ShellQuote(path) + " ")
+            }
+            a.putLeaf($held)
+        }
+        None: {}
+    }
+}
+
+fn zoom(&a app, change i32) void {
+    var size = a.settings.GetInt("font-size")
+    if change == 0 {
+        a.settings.Reset("font-size")
+        return
+    }
+    size += change
+    if size < 6 || size > 72 return
+    discard a.settings.SetInt("font-size", size)
+}
+
+fn applySettingsToAll(&a app) void {
+    const shown = look(&a)
+    var remaining = a.leaves.Len()
+    while remaining > 0 {
+        remaining -= 1
+        const next = a.leaves.Dequeue()
+        match next {
+            Some(item): {
+                var held = $item
+                held.ApplySettings(shown)
+                a.leaves.Enqueue($held)
+            }
+            None: {}
+        }
+    }
+}
+
+fn terminalIsDark(&a app) bool {
+    const scheme = a.settings.GetString("color-scheme")
+    if scheme == "auto" return a.dark
+    const found = singularity.TerminalThemeById(scheme, a.accentHex, a.dark)
+    match found {
+        Some(theme): {
+            return singularity.IsDarkBackground(theme.Background)
+        }
+        None: {
+            const fallback = fallbackTheme(a.accentHex, a.dark)
+            return singularity.IsDarkBackground(fallback.Background)
+        }
+    }
+}
+
+fn syncWindowChrome(&runtime singularity.Runtime, &a app) void {
+    const dark = a.hostShell || terminalIsDark(&a)
+    var wanted = 0
+    if dark {
+        wanted = 1
+    }
+    if a.chromeDark == wanted return
+    a.chromeDark = wanted
+    runtime.ForceScheme(dark)
+}
+
+fn showLeafIn(&a app, id String) void {
+    showLeaf(&a, id)
+    a.focusLeaf(id)
+}
+
+fn reorderCellOf(&a app, id String) void {
+    const cellId = a.leafCell(id)
+    const taken = a.takeCell(cellId)
+    match taken {
+        Some(item): {
+            var held = $item
+            held.Reorder()
+            a.putCell($held)
+        }
+        None: {}
+    }
+    queueSave(&a)
+}
+
+fn setLeafTitle(&a app, id String) void {
+    const title = leafTitle(&a, id)
+    const cellId = a.leafCell(id)
+    const taken = a.takeCell(cellId)
+    match taken {
+        Some(item): {
+            var held = $item
+            held.SetTitle(id, title)
+            a.putCell($held)
+        }
+        None: {}
+    }
+}
+
+fn flowerOverlay(&a app, flower String) *void {
+    const taken = a.takeFlower(flower)
+    match taken {
+        Some(item): {
+            var held = $item
+            const pointer = held.overlay.Pointer()
+            a.putFlower($held)
+            return pointer
+        }
+        None: {
+            return nullPointer()
+        }
+    }
+}
+
+fn flowerWindow(&a app, flower String) *void {
+    const taken = a.takeFlower(flower)
+    match taken {
+        Some(item): {
+            var held = $item
+            const pointer = held.window.Window.Pointer()
+            a.putFlower($held)
+            return pointer
+        }
+        None: {
+            return nullPointer()
+        }
+    }
+}
+
+fn mainWindow(&a app) gtk.Window {
+    const main = text.Copy(a.mainId)
+    gtk.WindowFromNullable(flowerWindow(&a, main))
+}
+
+fn spawnBloom(&a app, label String, command String) void {
+    const focused = a.focusedLeaf()
+    var flower = a.leafFlower(focused)
+    if flower == "" {
+        flower = text.Copy(a.mainId)
+    }
+    const overlay = flowerOverlay(&a, flower)
+    if isNull(overlay) return
+    var directory = ""
+    if focused != "" {
+        const facts = factsOf(&a, focused)
+        directory = text.Copy(facts.folder)
+    }
+    const place = 24 + (a.bloomCascade % 6) * 28
+    a.bloomCascade += 1
+    const made = newBloom(
+        gtk.OverlayFrom(overlay, false),
+        label,
+        command,
+        directory,
+        look(&a),
+        place,
+        place,
+        a.emitter
+    ) else error {
+        discard error
+        return
+    }
+    a.blooms.Enqueue($made)
+}
+
+fn closeBloom(&a app, root *void) void {
+    var remaining = a.blooms.Len()
+    while remaining > 0 {
+        remaining -= 1
+        const next = a.blooms.Dequeue()
+        match next {
+            Some(item): {
+                var held = $item
+                if held.panel.Root.Pointer() == root {
+                    held.panel.Dismiss()
+                    const shell = held.screen.ProcessId()
+                    if shell > 0 {
+                        discard sendSignal(shell, hangupSignal())
+                    }
+                    discard held
+                    continue
+                }
+                a.blooms.Enqueue($held)
+            }
+            None: {}
+        }
+    }
+}
+
+fn bloomTerminal(&a app, code u64, item gobject.Object) bool {
+    var handled = false
+    var remaining = a.blooms.Len()
+    while remaining > 0 {
+        remaining -= 1
+        const next = a.blooms.Dequeue()
+        match next {
+            Some(entry): {
+                var held = $entry
+                if !handled && held.screen.IsSource(item) {
+                    handled = true
+                    held.screen.Handle(code)
+                    const events = held.screen.TakeEvents()
+                    if events.Exited {
+                        held.panel.Dismiss()
+                        discard held
+                        continue
+                    }
+                }
+                a.blooms.Enqueue($held)
+            }
+            None: {}
+        }
+    }
+    handled
+}
+
+fn leafTerminal(&a app, code u64, item gobject.Object) void {
+    var found = ""
+    var exited = false
+    var titled = false
+    var selection = false
+    var contents = false
+    var resized = false
+    var remaining = a.leaves.Len()
+    while remaining > 0 {
+        remaining -= 1
+        const next = a.leaves.Dequeue()
+        match next {
+            Some(entry): {
+                var held = $entry
+                if found == "" && held.screen.IsSource(item) {
+                    found = text.Copy(held.id)
+                    held.screen.Handle(code)
+                    const events = held.screen.TakeEvents()
+                    exited = events.Exited
+                    titled = events.TitleChanged
+                    selection = events.SelectionChanged
+                    contents = events.ContentsChanged
+                    resized = events.Resized
+                    if contents {
+                        held.QueueSnapshot(a.emitter)
+                    }
+                    if resized {
+                        held.QueueSettle(a.emitter)
+                    }
+                    if events.LinkClicked {
+                        singularity.Launch(
+                            gtk.WindowFromNullable(nullPointer()),
+                            held.screen.ClickedLink()
+                        )
+                    }
+                }
+                a.leaves.Enqueue($held)
+            }
+            None: {}
+        }
+    }
+    if found == "" return
+    if titled {
+        setLeafTitle(&a, found)
+    }
+    if selection {
+        updateEditActions(&a)
+    }
+    if exited {
+        closeLeaf(&a, found)
+    }
+}
+
+fn leafSnapshot(&a app, id String) void {
+    persistLeaf(&a, id)
+}
+
+fn leafSettle(&a app, id String) void {
+    const taken = a.takeLeaf(id)
+    match taken {
+        Some(item): {
+            var held = $item
+            held.Settle()
+            a.putLeaf($held)
+        }
+        None: {}
+    }
+}
+
+fn leafWidget(&a app, id String) *void {
+    const taken = a.takeLeaf(id)
+    match taken {
+        Some(item): {
+            var held = $item
+            const pointer = held.screen.Widget().Pointer()
+            a.putLeaf($held)
+            return pointer
+        }
+        None: {
+            return nullPointer()
+        }
+    }
+}
+
+fn contextMenu(&a app, message String) void {
+    const parts = texts.Split(message, 10)
+    if parts.Len() < 3 return
+    const id = parts.At(0)
+    const anchor = leafWidget(&a, id)
+    if isNull(anchor) return
+    const facts = factsOf(&a, id)
+    var selection = false
+    const taken = a.takeLeaf(id)
+    match taken {
+        Some(item): {
+            var held = $item
+            selection = held.screen.HasSelection()
+            a.putLeaf($held)
+        }
+        None: {}
+    }
+    const menu = singularity.NewContextMenu(gtk.WidgetFrom(anchor, false))
+    const x = i32.From(parseNumber(parts.At(1), 0)) else {
+        return
+    }
+    const y = i32.From(parseNumber(parts.At(2), 0)) else {
+        return
+    }
+    menu.PointAt(x, y)
+    const root = rootOf(&a, id)
+    const emitter = a.emitter
+    if selection {
+        menuItem(
+            menu,
+            "Copy",
+            "edit-copy-symbolic",
+            emitter,
+            paneCopyCode(),
+            root
+        )
+    }
+    menuItem(
+        menu,
+        "Paste",
+        "edit-paste-symbolic",
+        emitter,
+        panePasteCode(),
+        root
+    )
+    menu.AddSeparator()
+    menuItem(
+        menu,
+        "Clear",
+        "edit-clear-symbolic",
+        emitter,
+        paneClearCode(),
+        root
+    )
+    menu.AddSeparator()
+    if facts.paused {
+        menuItem(
+            menu,
+            "Resume Leaf",
+            "media-playback-start-symbolic",
+            emitter,
+            paneResumeCode(),
+            root
+        )
+    }
+    if !facts.paused {
+        menuItem(
+            menu,
+            "Pause Leaf",
+            "media-playback-pause-symbolic",
+            emitter,
+            panePauseCode(),
+            root
+        )
+    }
+    menuItem(
+        menu,
+        "Pause All Leafs",
+        "media-playback-pause-symbolic",
+        emitter,
+        panePauseAllCode(),
+        root
+    )
+    menuItem(
+        menu,
+        "Resume All Leafs",
+        "media-playback-start-symbolic",
+        emitter,
+        paneResumeAllCode(),
+        root
+    )
+    menu.Popup()
+}
+
+fn rootOf(&a app, id String) *void {
+    const taken = a.takeLeaf(id)
+    match taken {
+        Some(item): {
+            var held = $item
+            const pointer = held.pane.root.Pointer()
+            a.putLeaf($held)
+            return pointer
+        }
+        None: {
+            return nullPointer()
+        }
+    }
+}
+
+fn tileDrop(&a app, message String) void {
+    const parts = texts.Split(message, 10)
+    if parts.Len() < 3 return
+    const number = parseNumber(parts.At(2), 4)
+    const zone = u32.From(number) else {
+        return
+    }
+    dropTile(&a, parts.At(0), parts.At(1), zoneOfNumber(zone))
+}
+
+fn sshSessions(&a app) texts.List {
+    copyTexts(a.sshEntries)
+}
+
+fn saveSshSessions(&a app) void {
+    discard singularity.SetSettingsStrings(
+        a.settings,
+        "ssh-sessions",
+        a.sshEntries
+    )
+    updateDockMenu(&a)
+}
+
+fn saveBlooms(&a app) void {
+    discard singularity.SetSettingsStrings(a.settings, "blooms", a.bloomEntries)
+    updateDockMenu(&a)
+}
+
+fn loadEntries(&a app) void {
+    a.sshEntries = texts.NewList()
+    const saved = singularity.SettingsStrings(a.settings, "ssh-sessions")
+    var index = 0
+    while index < saved.Len() {
+        const entry = saved.At(index)
+        index += 1
+        const parsed = sshFrom(entry)
+        match parsed {
+            Some(found): {
+                a.sshEntries.Append(sshJson(found))
+            }
+            None: {}
+        }
+    }
+    a.bloomEntries = validBlooms(
+        singularity.SettingsStrings(a.settings, "blooms")
+    )
+}
+
+fn sessionById(&a app, id String) Option<sshSession> {
+    var index = 0
+    while index < a.sshEntries.Len() {
+        const parsed = sshFrom(a.sshEntries.At(index))
+        index += 1
+        match parsed {
+            Some(found): {
+                if found.id == id return .Some(copySession(found))
+            }
+            None: {}
+        }
+    }
+    .None
+}
+
+fn connectSsh(&a app, id String) void {
+    const found = sessionById(&a, id)
+    match found {
+        Some(session): {
+            const after = a.focusedLeaf()
+            insertLeafAfter(&a, after, "", "", sshCommand(session))
+        }
+        None: {}
+    }
+}
+
+fn saveSsh(&a app, entry String) void {
+    const parsed = sshFrom(entry)
+    match parsed {
+        Some(found): {
+            var replaced = false
+            var index = 0
+            while index < a.sshEntries.Len() {
+                const old = sshFrom(a.sshEntries.At(index))
+                match old {
+                    Some(existing): {
+                        if existing.id == found.id {
+                            a.sshEntries.Set(index, sshJson(found))
+                            replaced = true
+                        }
+                    }
+                    None: {}
+                }
+                index += 1
+            }
+            if !replaced {
+                a.sshEntries.Append(sshJson(found))
+            }
+            saveSshSessions(&a)
+        }
+        None: {}
+    }
+}
+
+fn deleteSsh(&a app, id String) void {
+    var kept = texts.NewList()
+    var index = 0
+    while index < a.sshEntries.Len() {
+        const entry = a.sshEntries.At(index)
+        index += 1
+        const parsed = sshFrom(entry)
+        match parsed {
+            Some(found): {
+                if found.id == id continue
+            }
+            None: {}
+        }
+        kept.Append(text.Copy(entry))
+    }
+    a.sshEntries = kept
+    saveSshSessions(&a)
+}
+
+fn showSshPopover(&a app, anchor *void) void {
+    var popover = singularity.NewListPopover(
+        gtk.WidgetFrom(anchor, false),
+        "SSH Sessions",
+        "New SSH Session",
+        a.emitter,
+        sshNewCode()
+    )
+    var index = 0
+    while index < a.sshEntries.Len() {
+        const parsed = sshFrom(a.sshEntries.At(index))
+        index += 1
+        match parsed {
+            Some(found): {
+                popover.AddRow(
+                    found.id,
+                    "network-server-symbolic",
+                    found.name,
+                    sshSubtitle(found),
+                    "document-edit-symbolic",
+                    singularity.ListPopoverCodes {
+                    Activate = sshConnectCode()
+                    Edit = sshEditCode()
+                    Delete = sshDeleteCode()
+                }
+                )
+            }
+            None: {}
+        }
+    }
+    popover.Show("No sessions - click + to add one")
+}
+
+fn showBloomPopover(&a app, anchor *void) void {
+    var popover = singularity.NewListPopover(
+        gtk.WidgetFrom(anchor, false),
+        "Blooms",
+        "New Bloom",
+        a.emitter,
+        bloomNewCode()
+    )
+    var index = 0
+    while index < a.bloomEntries.Len() {
+        const entry = a.bloomEntries.At(index)
+        popover.AddRow(
+            decimal(i64.From(index)),
+            "system-run-symbolic",
+            bloomLabel(entry),
+            bloomCommand(entry),
+            "view-more-symbolic",
+            singularity.ListPopoverCodes {
+            Activate = bloomRunCode()
+            Edit = bloomEditCode()
+            Delete = bloomDeleteCode()
+        }
+        )
+        index += 1
+    }
+    popover.Show("No blooms - click + to add one")
+}
+
+fn bloomIndex(&a app, name String) i32 {
+    const number = parseNumber(name, -1)
+    if number < 0 || number >= i64.From(a.bloomEntries.Len()) return -1
+    const index = i32.From(number) else {
+        return -1
+    }
+    index
+}
+
+fn saveBloom(&a app, message String) void {
+    const newline = findFirst(message, "\n")
+    if newline < 0 return
+    const replacing = parseNumber(before(message, offset(newline)), -1)
+    const entry = after(message, offset(newline) + 1)
+    if replacing >= 0 && replacing < i64.From(a.bloomEntries.Len()) {
+        const index = i32.From(replacing) else {
+            return
+        }
+        a.bloomEntries.Set(index, text.Copy(entry))
+        saveBlooms(&a)
+        return
+    }
+    a.bloomEntries.Append(text.Copy(entry))
+    saveBlooms(&a)
+}
+
+fn updateDockMenu(&a app) void {
+    const found = a.application.Bus()
+    match found {
+        Some(bus): {
+            var menu = singularity.NewDockMenu(
+                bus,
+                a.application.Id(),
+                a.emitter,
+                dockItemCode()
+            )
+            var shown = 0
+            var index = 0
+            while index < a.sshEntries.Len() && shown < 6 {
+                const parsed = sshFrom(a.sshEntries.At(index))
+                index += 1
+                match parsed {
+                    Some(session): {
+                        menu.AddItem(
+                            "session:" + session.id,
+                            session.name,
+                            "network-server-symbolic"
+                        )
+                        shown += 1
+                    }
+                    None: {}
+                }
+            }
+            if a.bloomEntries.Len() > 0 && shown > 0 {
+                menu.AddSeparator()
+            }
+            index = 0
+            while index < a.bloomEntries.Len() && index < 6 {
+                menu.AddItem(
+                    "bloom:" + decimal(i64.From(index)),
+                    bloomLabel(a.bloomEntries.At(index)),
+                    "system-run-symbolic"
+                )
+                shown += 1
+                index += 1
+            }
+            if shown == 0 {
+                menu.Unpublish()
+                return
+            }
+            menu.Publish()
+        }
+        None: {}
+    }
+}
+
+fn dockItem(&a app, item String) void {
+    if !a.hasMain() return
+    if text.StartsWith(item, "session:") {
+        openSshTarget(&a, item)
+        return
+    }
+    if !text.StartsWith(item, "bloom:") return
+    const index = bloomIndex(&a, after(item, 6))
+    if index < 0 return
+    const entry = text.Copy(a.bloomEntries.At(index))
+    spawnBloom(&a, bloomLabel(entry), bloomCommand(entry))
+}
+
+fn openSshTarget(&a app, target String) void {
+    showMain(&a)
+    if text.StartsWith(target, "session:") {
+        connectSsh(&a, after(target, 8))
+        return
+    }
+    if !text.StartsWith(target, "host:") return
+    const after = a.focusedLeaf()
+    var command = listOf("ssh")
+    command.Append(texts.Slice(target, 5, text.ByteLen(target)))
+    insertLeafAfter(&a, after, "", "", command)
+}
+
+fn toggleCheatsheet(&a app) void {
+    if !isNull(a.cheat.panelRoot) {
+        closeCheatsheet(&a)
+        return
+    }
+    if !a.hasMain() return
+    a.cheat.target = a.focusedLeaf()
+    var flower = a.leafFlower(a.cheat.target)
+    if flower == "" {
+        flower = text.Copy(a.mainId)
+    }
+    const overlay = flowerOverlay(&a, flower)
+    if isNull(overlay) return
+    a.cheat.Load()
+    const panel = singularity.NewFloatingPanel(
+        gtk.OverlayFrom(overlay, false),
+        a.emitter,
+        cheatCloseCode()
+    )
+    panel.SetTitle("Cheatsheet")
+    panel.Root.AddCssClass("leafs-cheat-panel")
+    const emitter = a.emitter
+    const content = cheatContent(&a.cheat, emitter)
+    panel.SetContent(content)
+    const shown = gtk.WidgetFrom(overlay, false)
+    const width = clamped(shown.GetWidth() - 24, 260, 380)
+    const height = clamped(shown.GetHeight() - 24, 280, 560)
+    panel.SetSize(width, height)
+    panel.Place(clamped(shown.GetWidth() - width - 12, 0, width), 12)
+    a.cheat.panelRoot = panel.Root.Pointer()
+    discard gtk.WidgetFrom(a.cheat.search, false).GrabFocus()
+}
+
+
+fn closeCheatsheet(&a app) void {
+    const root = a.cheat.panelRoot
+    a.cheat.panelRoot = nullPointer()
+    if !isNull(root) {
+        const shown = gtk.WidgetFrom(root, false)
+        const parent = shown.GetParent()
+        match parent {
+            Some(found): {
+                gtk.OverlayFrom(found.Pointer(), false).RemoveOverlay(shown)
+            }
+            None: {}
+        }
+    }
+    focusCheatTarget(&a)
+}
+
+fn cheatTarget(&a app) String {
+    if a.order.Contains(a.cheat.target) return text.Copy(a.cheat.target)
+    a.focusedLeaf()
+}
+
+fn focusCheatTarget(&a app) void {
+    const target = cheatTarget(&a)
+    a.focusLeaf(target)
+}
+
+fn insertCommand(&a app, command String) void {
+    const target = cheatTarget(&a)
+    if target == "" return
+    writeToLeaf(&a, target, command)
+    a.focusLeaf(target)
+}
+
+fn cheatFirst(&a app) void {
+    if a.cheat.rows.Len() == 0 return
+    const command = text.Copy(a.cheat.rows.At(0))
+    insertCommand(&a, command)
+}
+
+fn cheatInsert(&a app, name String) void {
+    const index = parseNumber(name, -1)
+    if index < 0 || index >= i64.From(a.cheat.rows.Len()) return
+    const at = i32.From(index) else {
+        return
+    }
+    const command = text.Copy(a.cheat.rows.At(at))
+    insertCommand(&a, command)
+}
+
+fn cheatSearch(&a app, query String) void {
+    a.cheat.query = text.Copy(query)
+    fillCheatList(&a.cheat)
+}
+
+fn handleSearch(&a app, call singularity.SearchCall) void {
+    if call.Method == "GetInitialResultSet" ||
+        call.Method == "GetSubsearchResultSet" {
+        singularity.ReplySearchResults(call, searchResults(&a, call.Terms))
+        return
+    }
+    if call.Method == "GetResultMetas" {
+        var metas = singularity.NewSearchMetas()
+        const known = configHosts()
+        var index = 0
+        while index < call.Ids.Len() {
+            const id = call.Ids.At(index)
+            index += 1
+            addSearchMeta(&a, &metas, id, known)
+        }
+        singularity.ReplySearchMetas(call, &metas)
+        return
+    }
+    if call.Method == "ActivateResult" {
+        openSshTarget(&a, call.Id)
+        singularity.ReplySearchDone(call)
+        return
+    }
+    if call.Method == "LaunchSearch" {
+        showMain(&a)
+    }
+    singularity.ReplySearchDone(call)
+}
+
+fn searchResults(&a app, terms texts.List) texts.List {
+    var ids = texts.NewList()
+    if terms.Len() == 0 || texts.Lower(terms.At(0)) != "ssh" return ids
+    var words = texts.NewList()
+    var index = 1
+    while index < terms.Len() {
+        words.Append(texts.Lower(terms.At(index)))
+        index += 1
+    }
+    const query = texts.Join(words, " ")
+    index = 0
+    while index < a.sshEntries.Len() {
+        const parsed = sshFrom(a.sshEntries.At(index))
+        index += 1
+        match parsed {
+            Some(found): {
+                const name = texts.Lower(found.name)
+                const host = texts.Lower(found.host)
+                if query == "" || text.Contains(name, query) ||
+                    text.Contains(host, query) {
+                    ids.Append("session:" + found.id)
+                }
+            }
+            None: {}
+        }
+    }
+    const hosts = configHosts()
+    index = 0
+    while index < hosts.Len() {
+        const host = hosts.At(index)
+        index += 1
+        if query == "" || text.Contains(texts.Lower(host), query) {
+            ids.Append("host:" + host)
+        }
+    }
+    if query != "" && ids.Len() == 0 && isPlainHost(query) {
+        ids.Append("host:" + query)
+    }
+    ids
+}
+
+fn addSearchMeta(
+    &a app,
+    &metas singularity.SearchMetas,
+    id String,
+    known texts.List
+) void {
+    if text.StartsWith(id, "session:") {
+        const found = sessionById(&a, after(id, 8))
+        match found {
+            Some(session): {
+                var name = text.Copy(session.name)
+                if name == "" {
+                    name = text.Copy(session.host)
+                }
+                var where = text.Copy(session.host)
+                if session.user != "" {
+                    where = session.user + "@" + session.host
+                }
+                metas.Add(
+                    singularity.SearchMeta {
+                    Id = text.Copy(id)
+                    Name = name
+                    Description = "Saved session, " + where
+                    Icon = "network-server"
+                    Score = 2.0
+                }
+                )
+            }
+            None: {}
+        }
+        return
+    }
+    if !text.StartsWith(id, "host:") return
+    const host = after(id, 5)
+    var description = "Connect with SSH"
+    var score = 0.0
+    if known.Contains(host) {
+        description = "Host from your SSH configuration"
+        score = 1.0
+    }
+    metas.Add(
+        singularity.SearchMeta {
+        Id = text.Copy(id)
+        Name = host
+        Description = description
+        Icon = "network-server"
+        Score = score
+    }
+    )
+}
+
+fn showMain(&a app) void {
+    if a.hasMain() {
+        const main = text.Copy(a.mainId)
+        presentFlower(&a, main)
+        return
+    }
+    buildMain(&a)
+}
+
+fn buildMain(&a app) void {
+    const made = newFlower(a.application, a.emitter, true, "Leafs")
+    a.mainId = text.Copy(made.id)
+    a.putFlower($made)
+    a.flowerOrder = a.flowerOrder.WithAt(0, text.Copy(a.mainId))
+    const main = text.Copy(a.mainId)
+    addMainKeys(&a)
+    if a.hostShell {
+        mainWindow(&a).SetTitle("Host Shell")
+        insertLeafAfter(&a, "", "", "", emptyList())
+        presentFlower(&a, main)
+        return
+    }
+    if a.startupDirectory != "" || a.startupCommand.Len() > 0 {
+        const directory = text.Copy(a.startupDirectory)
+        const command = copyTexts(a.startupCommand)
+        a.startupDirectory = ""
+        a.startupCommand = texts.NewList()
+        insertLeafAfter(&a, "", directory, "", command)
+        presentFlower(&a, main)
+        return
+    }
+    restoreSession(&a)
+    if a.order.Len() == 0 {
+        insertLeafAfter(&a, "", "", "", emptyList())
+    }
+    updateEditActions(&a)
+    presentFlower(&a, main)
+    if a.order.Len() > 0 {
+        a.focusLeaf(a.order.At(0))
+    }
+}
+
+fn mainKey(keyval u32, state u32) u64 {
+    const control = (state & 4) != 0
+    const shift = (state & 1) != 0
+    var lower = keyval
+    if keyval >= 65 && keyval <= 90 {
+        lower = keyval + 32
+    }
+    if control && !shift && keyval == 113 return quitCode()
+    if !control || !shift return 0
+    shiftedKey(lower)
+}
+
+fn shiftedKey(lower u32) u64 {
+    if lower == 110 return newLeafCode()
+    if lower == 116 return newTabCode()
+    if lower == 99 return copyCode()
+    if lower == 118 return pasteCode()
+    if lower == 98 return newBloomCode()
+    if lower == 104 return cheatsheetCode()
+    0
+}
+
+fn addMainKeys(&a app) void {
+    const window = mainWindow(&a)
+    const keys = gtk.NewEventControllerKey()
+    keys.SetPropagationPhase(.Capture)
+    const emitter = a.emitter
+    const copying = a.copyAction
+    discard keys.ConnectKeyPressed(
+        fn(keyval u32, keycode u32, state u32) bool capture(
+            emitter,
+            copying
+        ) {
+            discard keycode
+            const code = mainKey(keyval, state)
+            if code == 0 return false
+            if code == copyCode() &&
+                !singularity.ActionEnabled(
+                gio.SimpleActionFrom(copying, false)
+            ) {
+                return false
+            }
+            emitter.Emit(code)
+            true
+        }
+    )
+    window.AddController(keys)
+}
+
+fn clamped(value i32, low i32, high i32) i32 {
+    if value < low return low
+    if value > high return high
+    value
+}

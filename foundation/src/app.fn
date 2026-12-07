@@ -1,0 +1,283 @@
+package leafs
+
+import std.collections
+import std.text
+import sit.gio
+import sit.glib
+import sit.gtk
+import texts
+import singularity
+
+// Holds the whole application: windows, cells, leaves and services.
+struct app {
+    emitter singularity.Emitter
+    application singularity.Application
+    settings gio.Settings
+    hostShell bool
+    leaves own collections.Queue<own leaf>
+    order texts.List
+    cells own collections.Queue<own cell>
+    flowers own collections.Queue<own flower>
+    flowerOrder texts.List
+    mainId String
+    accent glib.Cell
+    blooms own collections.Queue<own bloomView>
+    bloomCascade i32
+    saveSource u32
+    restoring bool
+    copyAction *void
+    detachAction *void
+    menuInWindow bool
+    globalMenu singularity.GlobalMenu
+    chromeDark i32
+    dark bool
+    accentHex String
+    startupCommand texts.List
+    startupDirectory String
+    cheat cheatState
+    sshEntries texts.List
+    bloomEntries texts.List
+    agent singularity.AppAgent
+    runs own collections.Queue<own pendingRun>
+    quit bool
+
+    fn takeLeaf(&self, id String) Option<own leaf> {
+        var found Option<own leaf> = .None
+        var taken = false
+        var remaining = self.leaves.Len()
+        while remaining > 0 {
+            remaining -= 1
+            const next = self.leaves.Dequeue()
+            match next {
+                Some(item): {
+                    var held = $item
+                    if !taken && held.id == id {
+                        taken = true
+                        found = .Some($held)
+                        continue
+                    }
+                    self.leaves.Enqueue($held)
+                }
+                None: {}
+            }
+        }
+        found
+    }
+
+    fn putLeaf(&self, $item own leaf) void {
+        self.leaves.Enqueue($item)
+    }
+
+    fn takeCell(&self, id String) Option<own cell> {
+        var found Option<own cell> = .None
+        var taken = false
+        var remaining = self.cells.Len()
+        while remaining > 0 {
+            remaining -= 1
+            const next = self.cells.Dequeue()
+            match next {
+                Some(item): {
+                    var held = $item
+                    if !taken && held.id == id {
+                        taken = true
+                        found = .Some($held)
+                        continue
+                    }
+                    self.cells.Enqueue($held)
+                }
+                None: {}
+            }
+        }
+        found
+    }
+
+    fn putCell(&self, $item own cell) void {
+        self.cells.Enqueue($item)
+    }
+
+    fn takeFlower(&self, id String) Option<own flower> {
+        var found Option<own flower> = .None
+        var taken = false
+        var remaining = self.flowers.Len()
+        while remaining > 0 {
+            remaining -= 1
+            const next = self.flowers.Dequeue()
+            match next {
+                Some(item): {
+                    var held = $item
+                    if !taken && held.id == id {
+                        taken = true
+                        found = .Some($held)
+                        continue
+                    }
+                    self.flowers.Enqueue($held)
+                }
+                None: {}
+            }
+        }
+        found
+    }
+
+    fn putFlower(&self, $item own flower) void {
+        self.flowers.Enqueue($item)
+    }
+
+    fn hasMain(self) bool {
+        self.mainId != ""
+    }
+
+    fn leafFlower(&self, id String) String {
+        const found = self.takeLeaf(id)
+        match found {
+            Some(item): {
+                var held = $item
+                const result = text.Copy(held.flower)
+                self.putLeaf($held)
+                return result
+            }
+            None: {
+                return ""
+            }
+        }
+    }
+
+    fn leafCell(&self, id String) String {
+        const found = self.takeLeaf(id)
+        match found {
+            Some(item): {
+                var held = $item
+                const result = text.Copy(held.cell)
+                self.putLeaf($held)
+                return result
+            }
+            None: {
+                return ""
+            }
+        }
+    }
+
+    fn setLeafPlace(&self, id String, flower String, cell String) void {
+        const found = self.takeLeaf(id)
+        match found {
+            Some(item): {
+                var held = $item
+                held.flower = text.Copy(flower)
+                held.cell = text.Copy(cell)
+                self.putLeaf($held)
+            }
+            None: {}
+        }
+    }
+
+    fn focusLeaf(&self, id String) void {
+        const found = self.takeLeaf(id)
+        match found {
+            Some(item): {
+                var held = $item
+                held.Focus()
+                self.putLeaf($held)
+            }
+            None: {}
+        }
+    }
+
+    fn leavesIn(&self, flower String) i32 {
+        var count = 0
+        var remaining = self.leaves.Len()
+        while remaining > 0 {
+            remaining -= 1
+            const next = self.leaves.Dequeue()
+            match next {
+                Some(item): {
+                    var held = $item
+                    if held.flower == flower {
+                        count += 1
+                    }
+                    self.leaves.Enqueue($held)
+                }
+                None: {}
+            }
+        }
+        count
+    }
+
+    fn cellLeaves(&self, id String) texts.List {
+        const found = self.takeCell(id)
+        match found {
+            Some(item): {
+                var held = $item
+                const result = copyTexts(held.leaves)
+                self.putCell($held)
+                return result
+            }
+            None: {
+                return texts.NewList()
+            }
+        }
+    }
+
+    fn cellActive(&self, id String) String {
+        const found = self.takeCell(id)
+        match found {
+            Some(item): {
+                var held = $item
+                const result = held.Active()
+                self.putCell($held)
+                return result
+            }
+            None: {
+                return ""
+            }
+        }
+    }
+
+    fn flowerCells(&self, id String) texts.List {
+        const found = self.takeFlower(id)
+        match found {
+            Some(item): {
+                var held = $item
+                const result = copyTexts(held.cells)
+                self.putFlower($held)
+                return result
+            }
+            None: {
+                return texts.NewList()
+            }
+        }
+    }
+
+    // Returns the leaf with the focus, else the active leaf of the last
+    // cell, else the last leaf.
+    fn focusedLeaf(&self) String {
+        var focused = ""
+        var remaining = self.leaves.Len()
+        while remaining > 0 {
+            remaining -= 1
+            const next = self.leaves.Dequeue()
+            match next {
+                Some(item): {
+                    var held = $item
+                    if focused == "" && held.HasFocus() {
+                        focused = text.Copy(held.id)
+                    }
+                    self.leaves.Enqueue($held)
+                }
+                None: {}
+            }
+        }
+        if focused != "" return focused
+        var index = 0
+        while index < self.flowerOrder.Len() {
+            const cells = self.flowerCells(self.flowerOrder.At(index))
+            index += 1
+            var at = cells.Len() - 1
+            while at >= 0 {
+                const active = self.cellActive(cells.At(at))
+                if active != "" return active
+                at -= 1
+            }
+        }
+        if self.order.Len() > 0 return self.order.At(self.order.Len() - 1)
+        ""
+    }
+}

@@ -1,0 +1,190 @@
+package leafs
+
+import std.json
+import std.text
+import sit.glib
+import sit.gtk
+import texts
+import vt.gtk as terminal
+import singularity
+
+struct bloomView {
+    id String
+    screen own terminal.TerminalView
+    panel singularity.FloatingPanel
+}
+
+fn bloomLabel(entry String) String {
+    const parsed = parseObject(entry)
+    match parsed {
+        Some(found): {
+            var object = $found
+            return takeText(&object, "label", "")
+        }
+        None: {
+            return ""
+        }
+    }
+}
+
+fn bloomCommand(entry String) String {
+    const parsed = parseObject(entry)
+    match parsed {
+        Some(found): {
+            var object = $found
+            return takeText(&object, "command", "")
+        }
+        None: {
+            return ""
+        }
+    }
+}
+
+fn bloomJson(label String, command String) String {
+    "{\"label\":" + jsonText(label) + ",\"command\":" + jsonText(command) +
+        "}"
+}
+
+fn validBlooms(entries texts.List) texts.List {
+    var result = texts.NewList()
+    var index = 0
+    while index < entries.Len() {
+        const entry = entries.At(index)
+        index += 1
+        const parsed = parseObject(entry)
+        match parsed {
+            Some(found): {
+                discard found
+                result.Append(text.Copy(entry))
+            }
+            None: {}
+        }
+    }
+    result
+}
+
+fn newBloom(
+    overlay gtk.Overlay,
+    label String,
+    command String,
+    directory String,
+    look terminalLook,
+    x i32,
+    y i32,
+    emitter singularity.Emitter
+) Result<own bloomView, String> {
+    const created = terminal.New(
+        emitter,
+        singularity.NulSeparated(listOf(singularity.UserShell())),
+        "",
+        startDirectory(directory)
+    ) else error {
+        return .Err(error)
+    }
+    var screen = $created
+    if command != "" {
+        screen.Write(command + "\n")
+    }
+    screen.SetFont(look.font)
+    screen.SetScrollbackLines(look.scrollback)
+    screen.SetColors(
+        look.foreground,
+        look.background,
+        look.foreground,
+        look.palette
+    )
+    screen.SetPadding(30, 12, 8, 12)
+    const content = screen.Widget()
+    content.SetHexpand(true)
+    content.SetVexpand(true)
+    content.AddCssClass("bloom-terminal")
+    const id = glib.UuidStringRandom()
+    attachContextMenu(content, id, emitter)
+    const panel = singularity.NewFloatingPanel(
+        overlay,
+        emitter,
+        bloomCloseCode()
+    )
+    panel.SetTitle(label)
+    panel.SetContent(content)
+    panel.Place(x, y)
+    discard screen.GrabFocus()
+    .Ok(own bloomView { id = id screen = $screen panel = panel })
+}
+
+fn bloomDialog(
+    parent gtk.Window,
+    label String,
+    command String,
+    replacing i32,
+    emitter singularity.Emitter
+) void {
+    var title = "New Bloom"
+    if replacing >= 0 {
+        title = "Edit Bloom"
+    }
+    const dialog = singularity.NewAppDialog(parent, title, 420, true)
+    const group = singularity.NewPreferencesGroup("")
+    group.Root.SetMarginStart(12)
+    group.Root.SetMarginEnd(12)
+    group.Root.SetMarginTop(12)
+    group.Root.SetMarginBottom(12)
+    const labelRow = singularity.NewEntryRow("Label", label)
+    group.AddRow(labelRow.Row)
+    const commandRow = singularity.NewEntryRow("Command", command)
+    group.AddRow(commandRow.Row)
+    dialog.Content.Append(group.Root)
+    const labelEntry = labelRow.Entry.Pointer()
+    const commandEntry = commandRow.Entry.Pointer()
+    const window = dialog.Window.Pointer()
+    dialog.Content.Append(
+        dialogFooter(
+            window,
+            fn() void capture(
+                labelEntry,
+                commandEntry,
+                window,
+                replacing,
+                emitter
+            ) {
+            const named = texts.TrimSpace(entryText(labelEntry))
+            const run = texts.TrimSpace(entryText(commandEntry))
+            if named == "" || run == "" return
+            emitter.EmitWith(
+                bloomSaveCode(),
+                singularity.NewTextItem(
+                    decimal(i64.From(replacing)) + "\n" +
+                    bloomJson(named, run)
+                )
+            )
+            gtk.WindowFrom(window, false).Destroy()
+        }
+        )
+    )
+    dialog.Window.Present()
+}
+
+fn dialogFooter(window *void, $save fn() void) gtk.Box {
+    const footer = gtk.NewBox(.Horizontal, 12)
+    footer.SetMarginStart(24)
+    footer.SetMarginEnd(24)
+    footer.SetMarginBottom(24)
+    footer.SetHalign(.End)
+    const cancel = gtk.NewButtonWithLabel("Cancel")
+    cancel.AddCssClass("flat")
+    discard cancel.ConnectClicked(
+        fn() void capture(window) {
+            gtk.WindowFrom(window, false).Destroy()
+        }
+    )
+    const confirm = gtk.NewButtonWithLabel("Save")
+    confirm.AddCssClass("suggested-action")
+    discard confirm.ConnectClicked($save)
+    footer.Append(cancel)
+    footer.Append(confirm)
+    footer
+}
+
+fn entryText(entry *void) String {
+    gtk.EditableFrom(entry, false).GetText()
+}

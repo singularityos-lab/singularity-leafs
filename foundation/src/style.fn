@@ -1,0 +1,134 @@
+package leafs
+
+fn leafsCss() String {
+    const sheet =
+        ".leafs-terminal.leafs-paused {\n" +
+        "filter: grayscale(1);\n" +
+        "}\n" +
+        ".leafs-cheat-list {\n" +
+        "background: transparent;\n" +
+        "}\n" +
+        ".leafs-cheat-list row {\n" +
+        "border-radius: 10px;\n" +
+        "}\n" +
+        ".leafs-cheat-code {\n" +
+        "font-family: monospace;\n" +
+        "}\n" +
+        ".leafs-cheat-name {\n" +
+        "font-family: monospace;\n" +
+        "}\n" +
+        ".leafs-cheat-keys {\n" +
+        "font-family: monospace;\n" +
+        "font-size: 0.9em;\n" +
+        "padding: 2px 8px;\n" +
+        "border-radius: 6px;\n" +
+        "background-color: alpha(currentColor, 0.1);\n" +
+        "}\n" +
+        ".leafs-window .singularity-app-frame {\n" +
+        "background-color: #1a1a1a;\n" +
+        "}\n" +
+        ".leafs-drag-handle,\n" +
+        ".leafs-drag-handle > box,\n" +
+        ".leafs-drag-handle:hover,\n" +
+        ".leafs-drag-handle:hover > box,\n" +
+        ".leafs-drag-handle:focus,\n" +
+        ".leafs-drag-handle > box:hover {\n" +
+        "background: transparent;\n" +
+        "background-color: transparent;\n" +
+        "border: none;\n" +
+        "box-shadow: none;\n" +
+        "outline: none;\n" +
+        "}\n" +
+        ".term-pane-focused {}\n" +
+        ".term-pane-unfocused {}\n" +
+        ".ssh-sidebar {\n" +
+        "border-right: 1px solid alpha(@text_color, 0.08);\n" +
+        "min-width: 200px;\n" +
+        "}\n" +
+        ".ssh-session-row {\n" +
+        "padding: 6px 10px;\n" +
+        "border-radius: 8px;\n" +
+        "}\n" +
+        ".ssh-session-row:hover {\n" +
+        "background-color: alpha(@text_color, 0.08);\n" +
+        "}\n" +
+        ".ssh-sidebar-title {\n" +
+        "font-size: 13px;\n" +
+        "font-weight: 700;\n" +
+        "padding: 12px 12px 4px 12px;\n" +
+        "opacity: 0.7;\n" +
+        "}\n" +
+        ".term-search-bar {\n" +
+        "background-color: alpha(@shadow_color, 0.4);\n" +
+        "border-top: 1px solid alpha(@text_color, 0.1);\n" +
+        "}\n" +
+        ".tile-header {\n" +
+        "min-height: 24px;\n" +
+        "padding: 0 4px;\n" +
+        "background-color: alpha(@shadow_color, 0.35);\n" +
+        "border-bottom: 1px solid alpha(@text_color, 0.07);\n" +
+        "}\n" +
+        ".tile-header-focused {\n" +
+        "background-color: alpha(@text_color, 0.06);\n" +
+        "border-bottom: 1px solid alpha(@accent_color, 0.4);\n" +
+        "}\n" +
+        ".tile-header-unfocused {\n" +
+        "background-color: alpha(@shadow_color, 0.3);\n" +
+        "border-bottom: 1px solid alpha(@text_color, 0.05);\n" +
+        "}\n" +
+        ".tile-header-title {\n" +
+        "font-size: 11px;\n" +
+        "opacity: 0.8;\n" +
+        "padding: 0 4px;\n" +
+        "}\n" +
+        ".tile-header-btn {\n" +
+        "min-width: 20px;\n" +
+        "min-height: 20px;\n" +
+        "padding: 1px;\n" +
+        "opacity: 0.6;\n" +
+        "}\n" +
+        ".tile-header-btn:hover {\n" +
+        "opacity: 1.0;\n" +
+        "}\n" +
+        ".tiled-terminal {\n" +
+        "border-radius: 12px;\n" +
+        "border: 1px solid alpha(@text_color, 0.1);\n" +
+        "box-shadow: 0 4px 12px alpha(@shadow_color, 0.3);\n" +
+        "margin: 4px;\n" +
+        "background-color: @window_bg;\n" +
+        "}\n" +
+        ".terminal-overlay {\n" +
+        "border-radius: 12px;\n" +
+        "}\n" +
+        ".terminal-close-button {\n" +
+        "background-color: alpha(@text_color, 0.1);\n" +
+        "border-radius: 999px;\n" +
+        "padding: 0;\n" +
+        "margin: 8px;\n" +
+        "min-width: 24px;\n" +
+        "min-height: 24px;\n" +
+        "opacity: 0;\n" +
+        "transition: all 0.2s ease;\n" +
+        "color: white;\n" +
+        "}\n" +
+        ".terminal-overlay:hover .terminal-close-button {\n" +
+        "opacity: 1.0;\n" +
+        "}\n" +
+        ".terminal-close-button:hover {\n" +
+        "background-color: @destructive_color;\n" +
+        "}\n" +
+        ".leaf-paned > separator {\n" +
+        "background-color: transparent;\n" +
+        "min-width: 8px;\n" +
+        "min-height: 8px;\n" +
+        "}\n" +
+        ".leaf-paned > separator:hover {\n" +
+        "background-color: alpha(@accent_color, 0.5);\n" +
+        "}\n" +
+        "\n" +
+        ".singularity-blur .singularity-app-frame,\n" +
+        ".singularity-glass .singularity-app-frame {\n" +
+        "background-color: transparent;\n" +
+        "}\n"
+    sheet
+}

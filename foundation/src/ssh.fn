@@ -1,0 +1,316 @@
+package leafs
+
+import std.text
+import reals
+import sit.glib
+import sit.gtk
+import texts
+import singularity
+
+struct sshSession {
+    id String
+    name String
+    host String
+    port i64
+    user String
+    password String
+    keyPath String
+    description String
+    favorite bool
+}
+
+fn sshFrom(entry String) Option<sshSession> {
+    const parsed = parseObject(entry)
+    match parsed {
+        Some(found): {
+            var object = $found
+            var id = takeText(&object, "id", "")
+            if id == "" {
+                id = glib.UuidStringRandom()
+            }
+            return .Some(
+                sshSession {
+                id = id
+                name = takeText(&object, "name", "")
+                host = takeText(&object, "host", "")
+                port = takeNumber(&object, "port", 22)
+                user = takeText(&object, "user", "")
+                password = takeText(&object, "password", "")
+                keyPath = takeText(&object, "key_path", "")
+                description = takeText(&object, "description", "")
+                favorite = takeBool(&object, "favorite", false)
+            }
+            )
+        }
+        None: {
+            return .None
+        }
+    }
+}
+
+fn sshJson(session sshSession) String {
+    "{\"id\":" + jsonText(session.id) + ",\"name\":" + jsonText(session.name) +
+        ",\"host\":" + jsonText(session.host) + ",\"port\":" +
+        decimal(session.port) + ",\"user\":" + jsonText(session.user) +
+        ",\"password\":" + jsonText(session.password) + ",\"key_path\":" +
+        jsonText(session.keyPath) + ",\"description\":" +
+        jsonText(session.description) + ",\"favorite\":" +
+        jsonBool(session.favorite) + "}"
+}
+
+fn sshCommand(session sshSession) texts.List {
+    var command = texts.NewList()
+    if session.password != "" {
+        command.Append("sshpass")
+        command.Append("-p")
+        command.Append(text.Copy(session.password))
+    }
+    command.Append("ssh")
+    if session.keyPath != "" {
+        command.Append("-i")
+        command.Append(text.Copy(session.keyPath))
+    }
+    command.Append("-p")
+    command.Append(decimal(session.port))
+    command.Append(session.user + "@" + session.host)
+    command
+}
+
+fn sshSubtitle(session sshSession) String {
+    session.user + "@" + session.host + ":" + decimal(session.port)
+}
+
+fn sshDialog(
+    parent gtk.Window,
+    existing Option<sshSession>,
+    emitter singularity.Emitter
+) void {
+    var session = sshSession {
+        id = ""
+        name = ""
+        host = ""
+        port = 22
+        user = ""
+        password = ""
+        keyPath = ""
+        description = ""
+        favorite = false
+    }
+    var title = "New SSH Session"
+    match existing {
+        Some(found): {
+            session = copySession(found)
+            title = "Edit SSH Session"
+        }
+        None: {}
+    }
+    const dialog = singularity.NewAppDialog(parent, title, 420, true)
+    const group = singularity.NewPreferencesGroup("")
+    group.Root.SetMarginStart(12)
+    group.Root.SetMarginEnd(12)
+    group.Root.SetMarginTop(12)
+    group.Root.SetMarginBottom(12)
+    const nameRow = singularity.NewEntryRow("Name", session.name)
+    group.AddRow(nameRow.Row)
+    const hostRow = singularity.NewEntryRow("Host / IP", session.host)
+    group.AddRow(hostRow.Row)
+    const portRow = singularity.NewSpinRow(
+        "Port",
+        "Default is 22",
+        1.0,
+        65535.0,
+        1.0,
+        reals.Of(session.port)
+    )
+    group.AddRow(portRow.Row)
+    const userRow = singularity.NewEntryRow("Username", session.user)
+    group.AddRow(userRow.Row)
+    const passwordRow = singularity.NewPasswordRow("Password", session.password)
+    group.AddRow(passwordRow.Row)
+    const keyRow = singularity.NewEntryRow("SSH Key Path", session.keyPath)
+    group.AddRow(keyRow.Row)
+    dialog.Content.Append(group.Root)
+    const fields = sshFields {
+        name = nameRow.Entry.Pointer()
+        host = hostRow.Entry.Pointer()
+        port = portRow.Spin.Pointer()
+        user = userRow.Entry.Pointer()
+        password = passwordRow.Entry.Pointer()
+        key = keyRow.Entry.Pointer()
+    }
+    const id = text.Copy(session.id)
+    const window = dialog.Window.Pointer()
+    dialog.Content.Append(
+        dialogFooter(
+            window,
+            fn() void capture(fields, $id, window, emitter) {
+            const saved = fields.Read(id)
+            match saved {
+                Some(found): {
+                    emitter.EmitWith(
+                        sshSaveCode(),
+                        singularity.NewTextItem(sshJson(found))
+                    )
+                    gtk.WindowFrom(window, false).Destroy()
+                }
+                None: {}
+            }
+        }
+        )
+    )
+    dialog.Window.Present()
+}
+
+struct sshFields {
+    name *void
+    host *void
+    port *void
+    user *void
+    password *void
+    key *void
+
+    fn Read(self, id String) Option<sshSession> {
+        const name = texts.TrimSpace(entryText(self.name))
+        const host = texts.TrimSpace(entryText(self.host))
+        const user = texts.TrimSpace(entryText(self.user))
+        if name == "" || host == "" || user == "" return .None
+        var saved = text.Copy(id)
+        if saved == "" {
+            saved = glib.UuidStringRandom()
+        }
+        .Some(
+            sshSession {
+            id = saved
+            name = name
+            host = host
+            port = reals.Whole(gtk.SpinButtonFrom(self.port, false).GetValue())
+            user = user
+            password = entryText(self.password)
+            keyPath = texts.TrimSpace(entryText(self.key))
+            description = ""
+            favorite = false
+        }
+        )
+    }
+}
+
+fn isPlainHost(value String) bool {
+    const size = text.ByteLen(value)
+    if size > 253 || text.StartsWith(value, "-") return false
+    var index u64 = 0
+    while index < size {
+        const code = texts.ByteAt(value, index)
+        index += 1
+        const letter = (code >= 97 && code <= 122) || (code >= 65 && code <= 90)
+        const digit = code >= 48 && code <= 57
+        const mark = code == 46 || code == 45 || code == 95 || code == 64 ||
+            code == 58
+        if !letter && !digit && !mark return false
+    }
+    true
+}
+
+fn configHosts() texts.List {
+    var hosts = texts.NewList()
+    readSshConfig(glib.GetHomeDir() + "/.ssh/config", &hosts, 0)
+    hosts
+}
+
+fn configWords(line String) texts.List {
+    const spaced = texts.Replace(texts.Replace(line, "=", " "), "\t", " ")
+    const parts = texts.Split(spaced, 32)
+    var words = texts.NewList()
+    var index = 0
+    while index < parts.Len() {
+        const part = parts.At(index)
+        index += 1
+        if part != "" {
+            words.Append(text.Copy(part))
+        }
+    }
+    words
+}
+
+fn readSshConfig(path String, &hosts texts.List, depth i32) void {
+    if depth > 3 return
+    const lines = texts.Split(singularity.ReadTextFile(path), 10)
+    var index = 0
+    while index < lines.Len() {
+        const line = texts.TrimSpace(lines.At(index))
+        index += 1
+        if line == "" || text.StartsWith(line, "#") continue
+        const words = configWords(line)
+        if words.Len() < 2 continue
+        const key = texts.Lower(words.At(0))
+        var at = 1
+        while at < words.Len() {
+            readConfigWord(key, words.At(at), &hosts, depth)
+            at += 1
+        }
+    }
+}
+
+fn readConfigWord(
+    key String,
+    word String,
+    &hosts texts.List,
+    depth i32
+) void {
+    if key == "host" {
+        const pattern = text.StartsWith(word, "!") ||
+            text.Contains(word, "*") || text.Contains(word, "?")
+        if !pattern && !hosts.Contains(word) {
+            hosts.Append(text.Copy(word))
+        }
+        return
+    }
+    if key != "include" return
+    const included = expandInclude(word)
+    var each = 0
+    while each < included.Len() {
+        readSshConfig(included.At(each), &hosts, depth + 1)
+        each += 1
+    }
+}
+
+fn expandInclude(pattern String) texts.List {
+    var path = text.Copy(pattern)
+    if text.StartsWith(pattern, "~/") {
+        path = glib.GetHomeDir() + "/" + after(pattern, 2)
+    }
+    if !text.StartsWith(path, "/") {
+        path = glib.GetHomeDir() + "/.ssh/" + path
+    }
+    const slash = findLast(path, "/")
+    const folder = before(path, offset(slash))
+    const glob = after(path, offset(slash) + 1)
+    if !text.Contains(glob, "*") && !text.Contains(glob, "?") {
+        return listOf(path)
+    }
+    var result = texts.NewList()
+    const names = singularity.FolderNames(folder).Sorted()
+    var index = 0
+    while index < names.Len() {
+        const name = names.At(index)
+        index += 1
+        if name == "." || name == ".." continue
+        if singularity.GlobMatch(glob, name) {
+            result.Append(folder + "/" + name)
+        }
+    }
+    result
+}
+
+fn copySession(session sshSession) sshSession {
+    sshSession {
+        id = text.Copy(session.id)
+        name = text.Copy(session.name)
+        host = text.Copy(session.host)
+        port = session.port
+        user = text.Copy(session.user)
+        password = text.Copy(session.password)
+        keyPath = text.Copy(session.keyPath)
+        description = text.Copy(session.description)
+        favorite = session.favorite
+    }
+}

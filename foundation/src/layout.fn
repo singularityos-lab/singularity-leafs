@@ -1,0 +1,124 @@
+package leafs
+
+import std.collections
+import std.text
+import reals
+import sit.glib
+import sit.gtk
+import texts
+import singularity
+
+fn cellRootPointer(&cells collections.Queue<own cell>, id String) *void {
+    var found = nullPointer()
+    var remaining = cells.Len()
+    while remaining > 0 {
+        remaining -= 1
+        const next = cells.Dequeue()
+        match next {
+            Some(item): {
+                var held = $item
+                if held.id == id {
+                    found = held.root.Pointer()
+                }
+                cells.Enqueue($held)
+            }
+            None: {}
+        }
+    }
+    found
+}
+
+fn nullPointer() *void {
+    // SAFETY: a null pointer is only compared, never dereferenced.
+    unsafe {
+        return null<*void>()
+    }
+}
+
+fn positionRatio(tree singularity.TileTree, node i32) f64 {
+    const total = tree.Count(node)
+    if total <= 0 return 0.5
+    const first = tree.Count(tree.First(node))
+    reals.Of(i64.From(first)) / reals.Of(i64.From(total))
+}
+
+fn applyRatioLater(paned gtk.Paned, horizontal bool, ratio f64) void {
+    const pointer = paned.Pointer()
+    discard glib.IdleAddFull(
+        200,
+        fn() bool capture(pointer, horizontal, ratio) {
+            const shown = gtk.PanedFrom(pointer, false)
+            var size = shown.GetHeight()
+            if horizontal {
+                size = shown.GetWidth()
+            }
+            if size > 1 {
+                shown.SetPosition(ratioPosition(size, ratio))
+            }
+            false
+        }
+    )
+}
+
+fn buildTiled(
+    &cells collections.Queue<own cell>,
+    tree singularity.TileTree,
+    node i32,
+    width i32,
+    height i32
+) gtk.Widget {
+    if tree.IsTile(node) {
+        const pointer = cellRootPointer(&cells, tree.Tile(node))
+        if isNull(pointer) return gtk.WidgetFrom(gtk.NewBox(.Vertical, 0).Pointer(), false)
+        return gtk.WidgetFrom(pointer, false)
+    }
+    const horizontal = tree.Horizontal(node)
+    var orientation gtk.Orientation = .Vertical
+    if horizontal {
+        orientation = .Horizontal
+    }
+    const paned = gtk.NewPaned(orientation)
+    paned.AddCssClass("leaf-paned")
+    paned.SetResizeStartChild(true)
+    paned.SetResizeEndChild(true)
+    paned.SetShrinkStartChild(false)
+    paned.SetShrinkEndChild(false)
+    const ratio = positionRatio(tree, node)
+    var span = height
+    if horizontal {
+        span = width
+    }
+    if span > 1 {
+        const first = ratioPosition(span, ratio)
+        var second = span - first
+        if second < 0 {
+            second = 0
+        }
+        paned.SetPosition(first)
+        if horizontal {
+            paned.SetStartChild(buildTiled(&cells, tree, tree.First(node), first, height))
+            paned.SetEndChild(buildTiled(&cells, tree, tree.Second(node), second, height))
+            return gtk.WidgetFrom(paned.Pointer(), false)
+        }
+        paned.SetStartChild(buildTiled(&cells, tree, tree.First(node), width, first))
+        paned.SetEndChild(buildTiled(&cells, tree, tree.Second(node), width, second))
+        return gtk.WidgetFrom(paned.Pointer(), false)
+    }
+    paned.SetStartChild(buildTiled(&cells, tree, tree.First(node), 0, 0))
+    paned.SetEndChild(buildTiled(&cells, tree, tree.Second(node), 0, 0))
+    applyRatioLater(paned, horizontal, ratio)
+    gtk.WidgetFrom(paned.Pointer(), false)
+}
+
+fn writeLayout(tree singularity.TileTree, node i32, cells texts.List) String {
+    if tree.IsTile(node) {
+        return "{\"cell\":" + decimal(i64.From(cells.Find(tree.Tile(node)))) + "}"
+    }
+    var orientation = "vertical"
+    if tree.Horizontal(node) {
+        orientation = "horizontal"
+    }
+    "{\"orientation\":\"" + orientation + "\",\"start\":" +
+        writeLayout(tree, tree.First(node), cells) + ",\"end\":" +
+        writeLayout(tree, tree.Second(node), cells) + "}"
+}

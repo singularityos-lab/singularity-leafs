@@ -1,0 +1,344 @@
+package leafs
+
+import std.text
+import linux
+import reals
+import vt.gtk as terminal
+import sit.glib
+import sit.gobject
+import sit.gtk
+import texts
+import singularity
+
+fn pauseButtonSize() f64 {
+    72.0
+}
+
+fn snapshotSeparator() String {
+    "------------------------------------------------"
+}
+
+fn snapshotMaxLines() i32 {
+    200
+}
+
+fn snapshotMaxBytes() u64 {
+    65536
+}
+
+fn hangupSignal() i32 {
+    1
+}
+
+fn continueSignal() i32 {
+    18
+}
+
+fn stopSignal() i32 {
+    19
+}
+
+fn resizeSignal() i32 {
+    28
+}
+
+fn stateDirectory() String {
+    glib.GetUserDataDir() + "/singularity/leafs"
+}
+
+fn historyPath(id String) String {
+    stateDirectory() + "/history-" + id + ".hist"
+}
+
+fn snapshotPath(id String) String {
+    stateDirectory() + "/snapshot-" + id + ".txt"
+}
+
+fn commandPath(id String) String {
+    stateDirectory() + "/command-" + id + ".state"
+}
+
+fn rcPath(id String) String {
+    stateDirectory() + "/bashrc-" + id + ".sh"
+}
+
+fn baseName(path String) String {
+    const parts = texts.Split(path, 47)
+    if parts.Len() == 0 return ""
+    parts.At(parts.Len() - 1)
+}
+
+// Holds one terminal of Leafs: the shell, its pane and its state files.
+struct leaf {
+    id String
+    screen own terminal.TerminalView
+    pane paneParts
+    zone glib.Cell
+    flower String
+    cell String
+    paused bool
+    closing bool
+    direct bool
+    sshHost String
+    snapshotSource u32
+    settleSource u32
+    lastOutput i64
+    movedLine String
+    movedPaused bool
+    moving bool
+
+    // Tells whether the terminal has the keyboard focus.
+    fn HasFocus(self) bool {
+        self.screen.HasFocus()
+    }
+
+    // Returns the title the program set, or Terminal.
+    fn Title(self) String {
+        const title = texts.TrimSpace(self.screen.Title())
+        if title == "" return "Terminal"
+        title
+    }
+
+    // Returns the folder the shell is in, or the home folder.
+    fn WorkingDirectory(self) String {
+        const uri = self.screen.CurrentDirectory()
+        const path = singularity.PathFromUri(uri)
+        if path != "" return path
+        glib.GetHomeDir()
+    }
+
+    // Returns the process group in the foreground, or -1.
+    fn Foreground(self) i32 {
+        const group = self.screen.ForegroundGroup() else {
+            return -1
+        }
+        group
+    }
+
+    // Tells whether a program other than the shell runs in front.
+    fn Busy(self) bool {
+        const group = self.Foreground()
+        const shell = self.screen.ProcessId()
+        group > 0 && shell > 0 && group != shell
+    }
+
+    // Moves the keyboard focus to the terminal.
+    fn Focus(self) void {
+        discard self.screen.GrabFocus()
+    }
+
+    // Stops or continues every process of the shell session.
+    fn Pause(&self, pause bool) void {
+        const idle = self.screen.ProcessId() <= 0 || self.closing
+        if pause == self.paused || idle {
+            return
+        }
+        var number = continueSignal()
+        if pause {
+            number = stopSignal()
+        }
+        if !signalSession(self.screen.ProcessId(), number) return
+        self.paused = pause
+        self.screen.SetInputEnabled(!pause)
+        const shown = self.screen.Widget()
+        self.pane.paused.SetVisible(pause)
+        if pause {
+            shown.AddCssClass("leafs-paused")
+            self.pane.pause.SetIconName("media-playback-start-symbolic")
+            self.pane.pause.SetTooltipText("Resume Leaf")
+            return
+        }
+        shown.RemoveCssClass("leafs-paused")
+        self.pane.pause.SetIconName("media-playback-pause-symbolic")
+        self.pane.pause.SetTooltipText("Pause Leaf")
+        self.Focus()
+    }
+
+    // Waits a little after output, then saves what the screen shows.
+    fn QueueSnapshot(&self, emitter singularity.Emitter) void {
+        if self.closing || self.snapshotSource != 0 return
+        const pointer = self.pane.root.Pointer()
+        self.snapshotSource = glib.TimeoutAddFull(
+            0,
+            350,
+            fn() bool capture(emitter, pointer) {
+                emitter.EmitWith(
+                    paneSnapshotCode(),
+                    gtk.WidgetFrom(pointer, false)
+                )
+                false
+            }
+        )
+    }
+
+    // Redraws programs in front 180 ms after the size settles.
+    fn QueueSettle(&self, emitter singularity.Emitter) void {
+        if self.settleSource != 0 {
+            discard glib.SourceRemove(self.settleSource)
+        }
+        const pointer = self.pane.root.Pointer()
+        self.settleSource = glib.TimeoutAddFull(
+            0,
+            180,
+            fn() bool capture(emitter, pointer) {
+                emitter.EmitWith(
+                    paneSettleCode(),
+                    gtk.WidgetFrom(pointer, false)
+                )
+                false
+            }
+        )
+    }
+
+    // Asks the programs in front to draw again.
+    fn Settle(&self) void {
+        self.settleSource = 0
+        const group = self.Foreground()
+        if group <= 0 return
+        discard sendSignal(negativeGroup(group), resizeSignal())
+    }
+
+    // Saves the last lines the terminal shows, so that they come back
+    // next time.
+    fn PersistState(&self) void {
+        self.snapshotSource = 0
+        var shown = self.screen.Contents()
+        var previous = false
+        const separator = findLast(shown, snapshotSeparator())
+        if separator >= 0 {
+            previous = true
+            shown = texts.Slice(
+                shown,
+                offset(separator) + text.ByteLen(snapshotSeparator()),
+                text.ByteLen(shown)
+            )
+        }
+        const trimmed = texts.TrimSpace(shown)
+        if trimmed == "" return
+        const lines = texts.Split(trimmed, 10)
+        if previous && lines.Len() < 2 return
+        if !previous && lines.Len() < 2 && !self.direct {
+            if !singularity.FileExists(commandPath(self.id)) return
+        }
+        discard singularity.WritePrivateFile(
+            snapshotPath(self.id),
+            lastLines(lines)
+        )
+    }
+
+    // Saves the state and hangs up the shell.
+    fn PrepareClose(&self) void {
+        if self.closing return
+        self.closing = true
+        if self.snapshotSource != 0 {
+            discard glib.SourceRemove(self.snapshotSource)
+        }
+        self.PersistState()
+        self.snapshotSource = 0
+        if self.settleSource != 0 {
+            discard glib.SourceRemove(self.settleSource)
+            self.settleSource = 0
+        }
+        const shell = self.screen.ProcessId()
+        if shell <= 0 return
+        discard sendSignal(shell, hangupSignal())
+        if self.paused {
+            discard signalSession(shell, continueSignal())
+        }
+    }
+
+    // Tells whether the leaf is still as it started: no history, no
+    // output beyond the first prompt.
+    fn Pristine(self) bool {
+        if self.sshHost != "" || self.direct || self.movedLine != "" {
+            return false
+        }
+        const history = singularity.ReadTextFile(historyPath(self.id))
+        if texts.TrimSpace(history) != "" return false
+        i64.From(self.screen.CursorRow()) == self.screen.FirstLine() ||
+            (self.screen.FirstLine() >= 0 && self.screen.CursorRow() == 0)
+    }
+
+    // Applies the font, the scrollback and the colours.
+    fn ApplySettings(&self, look terminalLook) void {
+        self.screen.SetFont(look.font)
+        self.screen.SetScrollbackLines(look.scrollback)
+        self.screen.SetColors(
+            look.foreground,
+            look.background,
+            look.foreground,
+            look.palette
+        )
+        self.screen.SetBackgroundAlpha(look.alpha)
+    }
+}
+
+fn lastLines(lines texts.List) String {
+    var first = lines.Len() - snapshotMaxLines()
+    if first < 0 {
+        first = 0
+    }
+    var saved = ""
+    var index = first
+    while index < lines.Len() {
+        if index > first {
+            saved = saved + "\n"
+        }
+        saved = saved + lines.At(index)
+        index += 1
+    }
+    const size = text.ByteLen(saved)
+    if size <= snapshotMaxBytes() return saved
+    var start = size - snapshotMaxBytes()
+    while start < size && (texts.ByteAt(saved, start) & 192) == 128 {
+        start += 1
+    }
+    texts.Slice(saved, start, size)
+}
+
+fn sessionOf(process i32) i32 {
+    const stat = singularity.ReadTextFile(
+        "/proc/" + decimal(i64.From(process)) + "/stat"
+    )
+    const end = findLast(stat, ")")
+    if end < 0 return -1
+    const rest = texts.Slice(
+        stat,
+        offset(end) + 2,
+        text.ByteLen(stat)
+    )
+    const fields = texts.Split(rest, 32)
+    if fields.Len() < 4 return -1
+    const parsed = texts.ParseUnsigned(fields.At(3), 10, 31) else {
+        return -1
+    }
+    const small = i32.From(parsed) else {
+        return -1
+    }
+    small
+}
+
+fn signalSession(shell i32, number i32) bool {
+    const session = sessionOf(shell)
+    if session <= 0 {
+        return sendSignal(shell, number)
+    }
+    var any = false
+    const names = singularity.FolderNames("/proc")
+    var index = 0
+    while index < names.Len() {
+        const name = names.At(index)
+        index += 1
+        const parsed = texts.ParseUnsigned(name, 10, 31) else {
+            continue
+        }
+        const process = i32.From(parsed) else {
+            continue
+        }
+        if process <= 0 || sessionOf(process) != session continue
+        if sendSignal(process, number) {
+            any = true
+        }
+    }
+    any
+}

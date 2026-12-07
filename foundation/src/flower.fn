@@ -1,0 +1,154 @@
+package leafs
+
+import std.text
+import reals
+import sit.glib
+import sit.gtk
+import texts
+import singularity
+
+// Holds one window of Leafs: the main one or a flower.
+struct flower {
+    id String
+    window singularity.ContentWindow
+    box gtk.Box
+    overlay gtk.Overlay
+    cells texts.List
+    layout singularity.TileTree
+    hasLayout bool
+    main bool
+
+    // Returns the layout, making a balanced one when there is none.
+    fn EnsureLayout(&self) bool {
+        if self.hasLayout return true
+        if self.cells.Len() == 0 return false
+        self.layout = singularity.BalancedTileTree(
+            self.cells,
+            firstHorizontal(self.box.GetWidth(), self.box.GetHeight())
+        )
+        self.hasLayout = true
+        true
+    }
+
+    // Forgets the layout, so the next one is balanced again.
+    fn ForgetLayout(&self) void {
+        self.hasLayout = false
+        self.layout = singularity.NewTileTree()
+    }
+
+    // Takes a cell out of the layout.
+    fn RemoveFromLayout(&self, id String) void {
+        if !self.EnsureLayout() return
+        if !self.layout.Remove(id) return
+        if self.layout.IsEmpty() {
+            self.ForgetLayout()
+        }
+    }
+
+    // Puts a cell beside another one in the layout.
+    fn PlaceInLayout(
+        &self,
+        target String,
+        inserted String,
+        zone singularity.TileZone
+    ) void {
+        discard self.EnsureLayout()
+        if !self.hasLayout || self.layout.IsEmpty() {
+            self.layout = singularity.NewTileTree()
+            self.layout.Add(inserted)
+            self.hasLayout = true
+            return
+        }
+        if self.layout.Contains(target) &&
+            self.layout.Split(target, inserted, zone) {
+            return
+        }
+        self.layout = singularity.BalancedTileTree(
+            self.cells,
+            singularity.TileZoneHorizontal(zone)
+        )
+    }
+}
+
+fn firstHorizontal(width i32, height i32) bool {
+    height <= width
+}
+
+fn newFlower(
+    application singularity.Application,
+    emitter singularity.Emitter,
+    main bool,
+    title String
+) own flower {
+    const made = singularity.NewContentWindow(
+        application,
+        title,
+        600,
+        600,
+        emitter,
+        windowCloseCode()
+    )
+    const id = glib.UuidStringRandom()
+    made.Window.SetName(id)
+    singularity.AddWindowControls(made.Window)
+    const box = gtk.NewBox(.Horizontal, 0)
+    box.SetHexpand(true)
+    box.SetVexpand(true)
+    const overlay = gtk.NewOverlay()
+    overlay.SetHexpand(true)
+    overlay.SetVexpand(true)
+    overlay.SetChild(box)
+    made.Content.Append(overlay)
+    own flower {
+        id = id
+        window = made
+        box = box
+        overlay = overlay
+        cells = texts.NewList()
+        layout = singularity.NewTileTree()
+        hasLayout = false
+        main = main
+    }
+}
+
+fn detachFromParent(widget gtk.Widget, box gtk.Box) void {
+    const parent = widget.GetParent()
+    match parent {
+        Some(found): {
+            if found.Pointer() == box.Pointer() {
+                box.Remove(widget)
+                return
+            }
+            const paned = gtk.PanedFrom(found.Pointer(), false)
+            if isSame(paned.GetStartChild(), widget) {
+                paned.SetStartChild(gtk.WidgetFromNullable(nullPointer()))
+                return
+            }
+            if isSame(paned.GetEndChild(), widget) {
+                paned.SetEndChild(gtk.WidgetFromNullable(nullPointer()))
+                return
+            }
+            widget.Unparent()
+        }
+        None: {}
+    }
+}
+
+fn isSame(found Option<gtk.Widget>, widget gtk.Widget) bool {
+    match found {
+        Some(child): {
+            return child.Pointer() == widget.Pointer()
+        }
+        None: {
+            return false
+        }
+    }
+}
+
+fn ratioPosition(span i32, ratio f64) i32 {
+    const placed = reals.Rounded(reals.Of(i64.From(span)) * ratio)
+    const whole = i32.From(reals.Whole(placed)) else {
+        return 0
+    }
+    whole
+}

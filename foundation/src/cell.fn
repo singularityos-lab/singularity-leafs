@@ -1,0 +1,108 @@
+package leafs
+
+import std.text
+import sit.glib
+import sit.gtk
+import texts
+import singularity
+
+// Holds one tile of a window: tabs of leaves, with chips to switch
+// between them when there are more than one.
+struct cell {
+    id String
+    flower String
+    root gtk.Box
+    stack gtk.Stack
+    chips singularity.ChipBar
+    leaves texts.List
+
+    // Adds a leaf after the others.
+    fn Add(&self, id String, page gtk.Box, title String, activate bool) void {
+        self.leaves.Append(text.Copy(id))
+        discard self.stack.AddNamed(page, id)
+        self.chips.Add(id, title)
+        if activate {
+            self.stack.SetVisibleChildName(id)
+        }
+        self.Sync()
+    }
+
+    // Takes a leaf out.
+    fn Remove(&self, id String, page gtk.Box) void {
+        self.leaves = self.leaves.Without(id)
+        self.chips.Remove(id)
+        self.stack.Remove(page)
+        if self.leaves.Len() > 0 {
+            self.stack.SetVisibleChildName(self.Active())
+        }
+        self.Sync()
+    }
+
+    // Tells whether the cell holds a leaf.
+    fn Contains(self, id String) bool {
+        self.leaves.Contains(id)
+    }
+
+    // Returns the leaf shown, or nothing.
+    fn Active(self) String {
+        if self.leaves.Len() == 0 return ""
+        const shown = self.stack.GetVisibleChildName()
+        if self.leaves.Contains(shown) return shown
+        self.leaves.At(0)
+    }
+
+    // Shows a leaf.
+    fn Show(self, id String) void {
+        if !self.leaves.Contains(id) return
+        self.stack.SetVisibleChildName(id)
+        self.chips.SetActive(id)
+    }
+
+    // Puts the leaves in the order of the chips.
+    fn Reorder(&self) void {
+        const ids = self.chips.Ids()
+        if ids.Len() != self.leaves.Len() return
+        self.leaves = copyTexts(ids)
+        self.chips.SetActive(self.Active())
+    }
+
+    // Changes the title of a leaf's chip.
+    fn SetTitle(self, id String, title String) void {
+        self.chips.SetLabel(id, title)
+    }
+
+    // Shows the chips when there are two leaves or more.
+    fn Sync(self) void {
+        self.chips.Root.SetVisible(self.leaves.Len() > 1)
+        self.chips.SetActive(self.Active())
+    }
+}
+
+fn newCell(flower String, emitter singularity.Emitter) own cell {
+    const root = gtk.NewBox(.Vertical, 0)
+    root.SetHexpand(true)
+    root.SetVexpand(true)
+    const id = glib.UuidStringRandom()
+    root.SetName(id)
+    const stack = gtk.NewStack()
+    stack.SetHexpand(true)
+    stack.SetVexpand(true)
+    root.Append(stack)
+    const chips = singularity.NewChipBar(
+        emitter,
+        chipActivateCode(),
+        chipCloseCode(),
+        chipReorderCode()
+    )
+    chips.Root.SetHexpand(true)
+    chips.Root.SetVisible(false)
+    root.Append(chips.Root)
+    own cell {
+        id = id
+        flower = text.Copy(flower)
+        root = root
+        stack = stack
+        chips = chips
+        leaves = texts.NewList()
+    }
+}

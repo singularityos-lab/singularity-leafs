@@ -1,0 +1,646 @@
+package leafs
+
+import std.text
+import sit.glib
+import sit.gtk
+import sit.pango
+import texts
+import singularity
+
+fn tldrSource() String {
+    "tldr"
+}
+
+fn ownSource() String {
+    "singularity"
+}
+
+struct cheatBook {
+    names texts.List
+    summaries texts.List
+    sources texts.List
+    owners texts.List
+    descriptions texts.List
+    commands texts.List
+
+    fn AddPage(&self, name String, source String) void {
+        self.names.Append(text.Copy(name))
+        self.summaries.Append("")
+        self.sources.Append(text.Copy(source))
+    }
+
+    fn AddSummary(&self, part String) void {
+        const at = self.names.Len() - 1
+        const summary = self.summaries.At(at)
+        if summary == "" {
+            self.summaries.Set(at, text.Copy(part))
+            return
+        }
+        self.summaries.Set(at, summary + " " + part)
+    }
+
+    fn AddExample(
+        &self,
+        owner String,
+        description String,
+        command String
+    ) void {
+        self.owners.Append(text.Copy(owner))
+        self.descriptions.Append(text.Copy(description))
+        self.commands.Append(text.Copy(command))
+    }
+
+    fn Examples(self, name String) i32 {
+        var count = 0
+        var index = 0
+        while index < self.owners.Len() {
+            if self.owners.At(index) == name {
+                count += 1
+            }
+            index += 1
+        }
+        count
+    }
+}
+
+fn newCheatBook() cheatBook {
+    cheatBook {
+        names = texts.NewList()
+        summaries = texts.NewList()
+        sources = texts.NewList()
+        owners = texts.NewList()
+        descriptions = texts.NewList()
+        commands = texts.NewList()
+    }
+}
+
+fn parseCheatsheet(source String, kind String) cheatBook {
+    var book = newCheatBook()
+    var open = false
+    var page = ""
+    var pending = ""
+    const lines = texts.Split(source, 10)
+    var index = 0
+    while index < lines.Len() {
+        const line = texts.TrimSpace(lines.At(index))
+        index += 1
+        if text.StartsWith(line, "# ") {
+            page = texts.TrimSpace(after(line, 2))
+            book.AddPage(page, kind)
+            open = true
+            pending = ""
+            continue
+        }
+        if !open continue
+        if text.StartsWith(line, "> ") {
+            addSummaryLine(&book, line)
+            continue
+        }
+        if text.StartsWith(line, "- ") {
+            pending = exampleTitle(line)
+            continue
+        }
+        if isExampleLine(line) {
+            book.AddExample(
+                page,
+                pending,
+                texts.Slice(line, 1, text.ByteLen(line) - 1)
+            )
+            pending = ""
+        }
+    }
+    book
+}
+
+fn addSummaryLine(&book cheatBook, line String) void {
+    const part = texts.TrimSpace(after(line, 2))
+    if text.StartsWith(part, "More information") return
+    if text.StartsWith(part, "See also") return
+    book.AddSummary(part)
+}
+
+fn exampleTitle(line String) String {
+    const title = texts.TrimSpace(after(line, 2))
+    if !text.EndsWith(title, ":") return title
+    before(title, text.ByteLen(title) - 1)
+}
+
+fn isExampleLine(line String) bool {
+    const size = text.ByteLen(line)
+    size > 2 && text.StartsWith(line, "`") && text.EndsWith(line, "`")
+}
+
+struct cheatState {
+    book cheatBook
+    hasTldr bool
+    loaded bool
+    target String
+    panelRoot *void
+    search *void
+    list gtk.ListBox
+    stack gtk.Stack
+    rows texts.List
+    query String
+
+    fn AddBook(&self, incoming cheatBook) void {
+        var index = 0
+        while index < incoming.names.Len() {
+            const name = incoming.names.At(index)
+            const source = incoming.sources.At(index)
+            const summary = incoming.summaries.At(index)
+            index += 1
+            if incoming.Examples(name) == 0 continue
+            if source == tldrSource() {
+                self.hasTldr = true
+            }
+            const existing = self.book.names.Find(name)
+            if existing < 0 {
+                self.book.names.Append(text.Copy(name))
+                self.book.summaries.Append(text.Copy(summary))
+                self.book.sources.Append(text.Copy(source))
+                self.copyExamples(incoming, name)
+                continue
+            }
+            const old = self.book.sources.At(existing)
+            if source == tldrSource() && old != tldrSource() {
+                self.dropExamples(name)
+                self.book.summaries.Set(existing, text.Copy(summary))
+                self.book.sources.Set(existing, text.Copy(source))
+                self.copyExamples(incoming, name)
+                continue
+            }
+            if source == old {
+                self.copyExamples(incoming, name)
+            }
+        }
+    }
+
+    fn copyExamples(&self, incoming cheatBook, name String) void {
+        var index = 0
+        while index < incoming.owners.Len() {
+            if incoming.owners.At(index) == name {
+                self.book.AddExample(
+                    name,
+                    incoming.descriptions.At(index),
+                    incoming.commands.At(index)
+                )
+            }
+            index += 1
+        }
+    }
+
+    fn dropExamples(&self, name String) void {
+        var kept = newCheatBook()
+        var index = 0
+        while index < self.book.owners.Len() {
+            if self.book.owners.At(index) != name {
+                kept.AddExample(
+                    self.book.owners.At(index),
+                    self.book.descriptions.At(index),
+                    self.book.commands.At(index)
+                )
+            }
+            index += 1
+        }
+        self.book.owners = replace kept.owners with texts.NewList()
+        self.book.descriptions = replace kept.descriptions with texts.NewList()
+        self.book.commands = replace kept.commands with texts.NewList()
+    }
+
+    fn LoadFolder(&self, folder String) void {
+        var kind = ownSource()
+        if text.Contains(folder, "/tldr/") {
+            kind = tldrSource()
+        }
+        const names = singularity.FolderNames(folder).Sorted()
+        var index = 0
+        while index < names.Len() {
+            const name = names.At(index)
+            index += 1
+            if !text.EndsWith(name, ".md") continue
+            const body = singularity.ReadTextFile(folder + "/" + name)
+            self.AddBook(parseCheatsheet(body, kind))
+        }
+    }
+
+    fn Load(&self) void {
+        if self.loaded return
+        self.loaded = true
+        self.AddBook(parseCheatsheet(bundledCheatsheet(), ownSource()))
+        var bases = listOf(glib.GetUserDataDir())
+        const system = singularity.SystemDataDirs()
+        var index = 0
+        while index < system.Len() {
+            bases.Append(text.Copy(system.At(index)))
+            index += 1
+        }
+        index = 0
+        while index < bases.Len() {
+            const base = bases.At(index)
+            index += 1
+            self.LoadFolder(base + "/singularity-leafs/cheatsheet")
+            self.LoadFolder(base + "/tldr/pages/common")
+            self.LoadFolder(base + "/tldr/pages/linux")
+        }
+    }
+}
+
+fn newCheatState() cheatState {
+    cheatState {
+        book = newCheatBook()
+        hasTldr = false
+        loaded = false
+        target = ""
+        panelRoot = nullPointer()
+        search = nullPointer()
+        list = gtk.NewListBox()
+        stack = gtk.NewStack()
+        rows = texts.NewList()
+        query = ""
+    }
+}
+
+fn cheatShortcuts() texts.List {
+    const leafs = "Leafs"
+    const shell = "Command Line"
+    var rows = texts.NewList()
+    rows.Append(
+        shortcutEntry(leafs, "Ctrl+Shift+N", "New leaf beside this one")
+    )
+    rows.Append(shortcutEntry(leafs, "Ctrl+Shift+T", "New tab in this leaf"))
+    rows.Append(
+        shortcutEntry(leafs, "Ctrl+Shift+B", "New bloom, a floating terminal")
+    )
+    rows.Append(shortcutEntry(leafs, "Ctrl+Shift+C", "Copy the selection"))
+    rows.Append(shortcutEntry(leafs, "Ctrl+Shift+V", "Paste"))
+    rows.Append(shortcutEntry(leafs, "Ctrl+Shift+W", "Close the window"))
+    rows.Append(
+        shortcutEntry(leafs, "Ctrl+Shift+H", "Show or hide this cheatsheet")
+    )
+    rows.Append(shortcutEntry(leafs, "Ctrl+Plus", "Zoom in"))
+    rows.Append(shortcutEntry(leafs, "Ctrl+Minus", "Zoom out"))
+    rows.Append(shortcutEntry(leafs, "Ctrl+0", "Actual size"))
+    rows.Append(shortcutEntry(leafs, "Ctrl+Comma", "Settings"))
+    rows.Append(shortcutEntry(leafs, "F11", "Fullscreen"))
+    rows.Append(
+        shortcutEntry(shell, "Tab", "Complete a command or file name")
+    )
+    rows.Append(shortcutEntry(shell, "Ctrl+R", "Search the command history"))
+    rows.Append(shortcutEntry(shell, "Ctrl+C", "Stop the running command"))
+    rows.Append(shortcutEntry(shell, "Ctrl+Z", "Pause the running command"))
+    rows.Append(shortcutEntry(shell, "Ctrl+D", "End input or close the shell"))
+    rows.Append(shortcutEntry(shell, "Ctrl+L", "Clear the screen"))
+    rows.Append(shortcutEntry(shell, "Ctrl+A", "Go to the start of the line"))
+    rows.Append(shortcutEntry(shell, "Ctrl+E", "Go to the end of the line"))
+    rows.Append(
+        shortcutEntry(shell, "Ctrl+U", "Delete to the start of the line")
+    )
+    rows.Append(
+        shortcutEntry(shell, "Ctrl+K", "Delete to the end of the line")
+    )
+    rows.Append(shortcutEntry(shell, "Ctrl+W", "Delete the previous word"))
+    rows.Append(
+        shortcutEntry(
+            shell,
+            "Alt+.",
+            "Insert the last argument of the previous command"
+        )
+    )
+    rows
+}
+
+fn shortcutEntry(section String, keys String, description String) String {
+    section + "\n" + keys + "\n" + description
+}
+
+fn entryPart(entry String, index i32) String {
+    const parts = texts.Split(entry, 10)
+    if index >= parts.Len() return ""
+    parts.At(index)
+}
+
+fn stripPlaceholders(command String) String {
+    texts.Replace(texts.Replace(command, "{{", ""), "}}", "")
+}
+
+fn placeholderMarkup(command String) String {
+    var result = ""
+    var rest = text.Copy(command)
+    while true {
+        const opening = findFirst(rest, "{{")
+        if opening < 0 break
+        const tail = after(rest, offset(opening) + 2)
+        const closing = findFirst(tail, "}}")
+        if closing < 0 break
+        result = result + glib.MarkupEscapeText(
+            before(rest, offset(opening)),
+            -1
+        ) +
+            "<i>" + glib.MarkupEscapeText(before(tail, offset(closing)), -1) +
+            "</i>"
+        rest = after(tail, offset(closing) + 2)
+    }
+    result + glib.MarkupEscapeText(stripPlaceholders(rest), -1)
+}
+
+fn searchTerms(query String) texts.List {
+    const words = texts.Split(texts.Lower(texts.TrimSpace(query)), 32)
+    var result = texts.NewList()
+    var index = 0
+    while index < words.Len() {
+        const word = words.At(index)
+        index += 1
+        if word != "" {
+            result.Append(text.Copy(word))
+        }
+    }
+    result
+}
+
+fn cheatMatches(
+    terms texts.List,
+    name String,
+    summary String,
+    description String,
+    command String
+) bool {
+    if terms.Len() == 0 return true
+    const haystack = texts.Lower(
+        name + "\n" + summary + "\n" + description + "\n" +
+        stripPlaceholders(command)
+    )
+    var index = 0
+    while index < terms.Len() {
+        if !text.Contains(haystack, terms.At(index)) return false
+        index += 1
+    }
+    true
+}
+
+fn cheatRank(terms texts.List, name String) i32 {
+    if terms.Len() == 0 return 2
+    const lowered = texts.Lower(name)
+    if lowered == terms.At(0) return 0
+    if text.StartsWith(lowered, terms.At(0)) return 1
+    2
+}
+
+fn cheatHeader(title String, summary String, first bool, page bool) gtk.Box {
+    const box = gtk.NewBox(.Vertical, 2)
+    var top = 14
+    if first {
+        top = 4
+    }
+    box.SetMarginTop(top)
+    box.SetMarginBottom(2)
+    box.SetMarginStart(12)
+    box.SetMarginEnd(12)
+    const label = gtk.NewLabel(title)
+    label.SetXalign(0.0)
+    label.AddCssClass("heading")
+    if page {
+        label.AddCssClass("leafs-cheat-name")
+    }
+    box.Append(label)
+    if page && summary != "" {
+        const detail = gtk.NewLabel(summary)
+        detail.SetXalign(0.0)
+        detail.SetWrap(true)
+        detail.AddCssClass("caption")
+        box.Append(detail)
+    }
+    box
+}
+
+fn exampleRow(description String, command String, index i32) gtk.ListBoxRow {
+    const row = gtk.NewListBoxRow()
+    row.SetName(decimal(i64.From(index)))
+    row.SetActivatable(true)
+    const box = gtk.NewBox(.Vertical, 2)
+    box.SetMarginTop(6)
+    box.SetMarginBottom(6)
+    box.SetMarginStart(12)
+    box.SetMarginEnd(12)
+    if description != "" {
+        const detail = gtk.NewLabel(description)
+        detail.SetXalign(0.0)
+        detail.SetWrap(true)
+        detail.SetWrapMode(pango.WrapMode.WordChar)
+        detail.AddCssClass("caption")
+        detail.AddCssClass("dim-label")
+        box.Append(detail)
+    }
+    const code = gtk.NewLabel("")
+    code.SetUseMarkup(true)
+    code.SetMarkup(placeholderMarkup(command))
+    code.SetXalign(0.0)
+    code.SetWrap(true)
+    code.SetWrapMode(pango.WrapMode.Char)
+    code.AddCssClass("leafs-cheat-code")
+    box.Append(code)
+    row.SetChild(box)
+    row.SetTooltipText("Insert into the terminal")
+    row
+}
+
+fn shortcutWidget(keys String, description String) gtk.ListBoxRow {
+    const row = gtk.NewListBoxRow()
+    row.SetActivatable(false)
+    const box = gtk.NewBox(.Horizontal, 12)
+    box.SetMarginTop(6)
+    box.SetMarginBottom(6)
+    box.SetMarginStart(12)
+    box.SetMarginEnd(12)
+    const detail = gtk.NewLabel(description)
+    detail.SetXalign(0.0)
+    detail.SetHexpand(true)
+    detail.SetWrap(true)
+    box.Append(detail)
+    const shown = gtk.NewLabel(keys)
+    shown.AddCssClass("leafs-cheat-keys")
+    shown.SetValign(.Center)
+    box.Append(shown)
+    row.SetChild(box)
+    row
+}
+
+fn headerRow(child gtk.Box) gtk.ListBoxRow {
+    const row = gtk.NewListBoxRow()
+    row.SetActivatable(false)
+    row.SetSelectable(false)
+    row.SetCanFocus(false)
+    row.SetChild(child)
+    row
+}
+
+struct cheatCursor {
+    group String
+    pageGroup bool
+    any bool
+}
+
+fn fillCheatList(&state cheatState) void {
+    state.list.RemoveAll()
+    state.rows = texts.NewList()
+    const terms = searchTerms(state.query)
+    var cursor = cheatCursor { group = "" pageGroup = true any = false }
+    const names = state.book.names.Sorted()
+    var rank = 0
+    while rank <= 2 {
+        var index = 0
+        while index < names.Len() {
+            const name = names.At(index)
+            index += 1
+            if cheatRank(terms, name) != rank continue
+            fillCheatPage(&state, terms, name, &cursor)
+        }
+        rank += 1
+    }
+    fillCheatShortcuts(&state, terms, &cursor)
+    if cursor.any {
+        state.stack.SetVisibleChildName("list")
+        return
+    }
+    state.stack.SetVisibleChildName("empty")
+}
+
+fn fillCheatPage(
+    &state cheatState,
+    terms texts.List,
+    name String,
+    &cursor cheatCursor
+) void {
+    const at = state.book.names.Find(name)
+    const summary = state.book.summaries.At(at)
+    var each = 0
+    while each < state.book.owners.Len() {
+        const owner = state.book.owners.At(each)
+        const description = state.book.descriptions.At(each)
+        const command = state.book.commands.At(each)
+        each += 1
+        if owner != name continue
+        if !cheatMatches(terms, name, summary, description, command) continue
+        if cursor.group != name || !cursor.pageGroup {
+            state.list.Append(
+                headerRow(cheatHeader(name, summary, !cursor.any, true))
+            )
+            cursor.group = text.Copy(name)
+            cursor.pageGroup = true
+        }
+        cursor.any = true
+        state.list.Append(exampleRow(description, command, state.rows.Len()))
+        state.rows.Append(stripPlaceholders(command))
+    }
+}
+
+fn fillCheatShortcuts(
+    &state cheatState,
+    terms texts.List,
+    &cursor cheatCursor
+) void {
+    const shortcuts = cheatShortcuts()
+    var index = 0
+    while index < shortcuts.Len() {
+        const entry = shortcuts.At(index)
+        index += 1
+        const section = entryPart(entry, 0)
+        const keys = entryPart(entry, 1)
+        const description = entryPart(entry, 2)
+        if !cheatMatches(terms, section, "", description, keys) continue
+        if cursor.group != section || cursor.pageGroup {
+            state.list.Append(
+                headerRow(cheatHeader(section, "", !cursor.any, false))
+            )
+            cursor.group = text.Copy(section)
+            cursor.pageGroup = false
+        }
+        cursor.any = true
+        state.list.Append(shortcutWidget(keys, description))
+    }
+}
+
+fn cheatContent(&state cheatState, emitter singularity.Emitter) gtk.Box {
+    const root = gtk.NewBox(.Vertical, 8)
+    root.AddCssClass("leafs-cheatsheet")
+    root.SetMarginTop(40)
+    root.SetMarginStart(8)
+    root.SetMarginEnd(8)
+    root.SetMarginBottom(8)
+    const field = singularity.NewSearchEntry("Search commands and shortcuts")
+    const entry = gtk.SearchEntryFrom(field.Entry.Pointer(), false)
+    state.search = entry.Pointer()
+    discard entry.ConnectSearchChanged(
+        fn() void capture(entry, emitter) {
+            emitter.EmitWith(
+                cheatSearchCode(),
+                singularity.NewTextItem(
+                    gtk.EditableFrom(entry.Pointer(), false).GetText()
+                )
+            )
+        }
+    )
+    discard entry.ConnectActivate(
+        fn() void capture(emitter) {
+            emitter.Emit(cheatFirstCode())
+        }
+    )
+    root.Append(field.Root)
+    const list = gtk.NewListBox()
+    list.SetSelectionMode(.None)
+    list.AddCssClass("leafs-cheat-list")
+    discard list.ConnectRowActivated(
+        fn(row gtk.ListBoxRow) void capture(emitter) {
+            emitter.EmitWith(cheatInsertCode(), row)
+        }
+    )
+    state.list = gtk.ListBoxFrom(list.Pointer(), false)
+    const scroller = gtk.NewScrolledWindow()
+    scroller.SetPolicy(.Never, .Automatic)
+    scroller.SetVexpand(true)
+    scroller.SetChild(list)
+    const empty = singularity.NewStatusPage(
+        "system-search",
+        "No Results",
+        "Try another command name or a word from what you want to do."
+    )
+    empty.SetCompact(true)
+    const stack = gtk.NewStack()
+    stack.SetVexpand(true)
+    discard stack.AddNamed(scroller, "list")
+    discard stack.AddNamed(empty.Root, "empty")
+    state.stack = gtk.StackFrom(stack.Pointer(), false)
+    root.Append(stack)
+    const credit = gtk.NewLabel("")
+    credit.SetWrap(true)
+    credit.SetXalign(0.0)
+    credit.AddCssClass("caption")
+    credit.AddCssClass("dim-label")
+    if state.hasTldr {
+        credit.SetMarkup(
+            "Command pages from <a href=\"https://tldr.sh\">tldr-pages</a>, " +
+            "licensed under <a href=\"https://creativecommons.org/" +
+            "licenses/by/4.0/\">CC BY 4.0</a>."
+        )
+    }
+    if !state.hasTldr {
+        credit.SetLabel(
+            "Click a command to insert it. Words in italics are " +
+            "placeholders to replace."
+        )
+    }
+    root.Append(credit)
+    const keys = gtk.NewEventControllerKey()
+    discard keys.ConnectKeyPressed(
+        fn(value u32, code u32, modifiers u32) bool capture(emitter) {
+            discard code
+            discard modifiers
+            if value != 65307 return false
+            emitter.Emit(cheatCloseCode())
+            true
+        }
+    )
+    root.AddController(keys)
+    state.query = ""
+    fillCheatList(&state)
+    root
+}

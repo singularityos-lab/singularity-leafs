@@ -1,0 +1,468 @@
+package leafs
+
+import std.text
+import sit.glib
+import sit.gtk
+import texts
+import singularity
+
+fn insertAfter(list texts.List, after String, value String) texts.List {
+    const index = list.Find(after)
+    if after == "" || index < 0 || index >= list.Len() - 1 {
+        var appended = copyTexts(list)
+        appended.Append(text.Copy(value))
+        return appended
+    }
+    list.WithAt(index + 1, text.Copy(value))
+}
+
+fn emptyList() texts.List {
+    texts.NewList()
+}
+
+fn look(&a app) terminalLook {
+    const family = a.settings.GetString("font-family")
+    const size = a.settings.GetInt("font-size")
+    var scheme = a.settings.GetString("color-scheme")
+    if a.hostShell {
+        scheme = "auto"
+    }
+    const dark = a.hostShell || a.dark
+    const accent = text.Copy(a.accentHex)
+    var theme = singularity.AutoTerminalTheme(accent, dark)
+    if scheme != "auto" {
+        const found = singularity.TerminalThemeById(scheme, accent, dark)
+        theme = match found {
+            Some(chosen): chosen
+            None: fallbackTheme(accent, dark)
+        }
+    }
+    makeLook(family, size, a.settings.GetInt("scrollback-lines"), theme, backgroundAlpha())
+}
+
+fn newLeafIn(&a app, flower String,
+    cell String,
+    directory String,
+    id String,
+    command texts.List
+) String {
+    var leafId = text.Copy(id)
+    if leafId == "" {
+        leafId = glib.UuidStringRandom()
+    }
+    const spec = leafSpec {
+        id = text.Copy(leafId)
+        directory = text.Copy(directory)
+        command = copyTexts(command)
+        hostShell = a.hostShell
+        flower = text.Copy(flower)
+        cell = text.Copy(cell)
+    }
+    const made = newLeaf(spec, look(&a), a.accent.Ref(), a.emitter) else error {
+        discard error
+        return ""
+    }
+    var held = $made
+    held.pane.menu.SetVisible(a.menuInWindow)
+    a.putLeaf($held)
+    leafId
+}
+
+fn leafPage(&a app, id String) gtk.Box {
+    const found = a.takeLeaf(id)
+    match found {
+        Some(item): {
+            var held = $item
+            const page = gtk.BoxFrom(held.pane.root.Pointer(), false)
+            a.putLeaf($held)
+            return page
+        }
+        None: {
+            return gtk.NewBox(.Vertical, 0)
+        }
+    }
+}
+
+fn leafTitle(&a app, id String) String {
+    const found = a.takeLeaf(id)
+    match found {
+        Some(item): {
+            var held = $item
+            const title = held.Title()
+            a.putLeaf($held)
+            return title
+        }
+        None: {
+            return "Terminal"
+        }
+    }
+}
+
+fn addToCell(&a app, cellId String, leafId String, activate bool) void {
+    const page = leafPage(&a, leafId)
+    const title = leafTitle(&a, leafId)
+    const found = a.takeCell(cellId)
+    match found {
+        Some(item): {
+            var held = $item
+            held.Add(leafId, page, title, activate)
+            a.putCell($held)
+        }
+        None: {}
+    }
+}
+
+fn removeFromCell(&a app, cellId String, leafId String) bool {
+    const page = leafPage(&a, leafId)
+    const found = a.takeCell(cellId)
+    match found {
+        Some(item): {
+            var held = $item
+            held.Remove(leafId, page)
+            const empty = held.leaves.Len() == 0
+            a.putCell($held)
+            return empty
+        }
+        None: {
+            return true
+        }
+    }
+}
+
+fn createCell(&a app, flower String) String {
+    const made = newCell(flower, a.emitter)
+    const id = text.Copy(made.id)
+    a.putCell($made)
+    id
+}
+
+fn dropCell(&a app, id String) void {
+    const found = a.takeCell(id)
+    match found {
+        Some(item): {
+            discard item
+        }
+        None: {}
+    }
+}
+
+fn insertCellInFlower(&a app, flower String, after String, cellId String) void {
+    const found = a.takeFlower(flower)
+    match found {
+        Some(item): {
+            var held = $item
+            held.cells = insertAfter(held.cells, after, cellId)
+            held.ForgetLayout()
+            a.putFlower($held)
+        }
+        None: {}
+    }
+}
+
+fn removeCellFromFlower(&a app, flower String, cellId String) void {
+    const found = a.takeFlower(flower)
+    match found {
+        Some(item): {
+            var held = $item
+            held.RemoveFromLayout(cellId)
+            held.cells = held.cells.Without(cellId)
+            a.putFlower($held)
+        }
+        None: {}
+    }
+    dropCell(&a, cellId)
+}
+
+fn insertLeafAfter(&a app, after String,
+    directory String,
+    id String,
+    command texts.List
+) void {
+    var target = a.leafFlower(after)
+    if target == "" {
+        target = text.Copy(a.mainId)
+    }
+    const cellId = createCell(&a, target)
+    const leafId = newLeafIn(&a, target, cellId, directory, id, command)
+    if leafId == "" {
+        dropCell(&a, cellId)
+        return
+    }
+    a.order = insertAfter(a.order, after, leafId)
+    addToCell(&a, cellId, leafId, true)
+    const afterCell = a.leafCell(after)
+    insertCellInFlower(&a, target, afterCell, cellId)
+    rebuild(&a, target)
+    queueSave(&a)
+    a.focusLeaf(leafId)
+}
+
+fn insertTabAfter(&a app, after String,
+    directory String,
+    id String,
+    command texts.List
+) void {
+    const cellId = a.leafCell(after)
+    if after == "" || cellId == "" {
+        insertLeafAfter(&a, after, directory, id, command)
+        return
+    }
+    const target = a.leafFlower(after)
+    const leafId = newLeafIn(&a, target, cellId, directory, id, command)
+    if leafId == "" return
+    a.order = insertAfter(a.order, after, leafId)
+    addToCell(&a, cellId, leafId, true)
+    queueSave(&a)
+    a.focusLeaf(leafId)
+}
+
+fn createFlower(&a app) String {
+    const made = newFlower(a.application, a.emitter, false, "Leafs")
+    const id = text.Copy(made.id)
+    a.putFlower($made)
+    a.flowerOrder.Append(text.Copy(id))
+    id
+}
+
+fn presentFlower(&a app, id String) void {
+    const found = a.takeFlower(id)
+    match found {
+        Some(item): {
+            var held = $item
+            held.window.Window.Present()
+            a.putFlower($held)
+        }
+        None: {}
+    }
+}
+
+fn openFlower(&a app, directory String) void {
+    const target = createFlower(&a)
+    const cellId = createCell(&a, target)
+    const leafId = newLeafIn(&a, target, cellId, directory, "", emptyList())
+    if leafId == "" return
+    addToCell(&a, cellId, leafId, true)
+    insertCellInFlower(&a, target, "", cellId)
+    a.order.Append(text.Copy(leafId))
+    rebuild(&a, target)
+    queueSave(&a)
+    presentFlower(&a, target)
+    a.focusLeaf(leafId)
+}
+
+fn detachLeaf(&a app, id String) void {
+    const source = a.leafFlower(id)
+    if source == "" || a.leavesIn(source) <= 1 return
+    const sourceCell = a.leafCell(id)
+    if removeFromCell(&a, sourceCell, id) {
+        removeCellFromFlower(&a, source, sourceCell)
+    }
+    const target = createFlower(&a)
+    const cellId = createCell(&a, target)
+    a.setLeafPlace(id, target, cellId)
+    addToCell(&a, cellId, id, true)
+    insertCellInFlower(&a, target, "", cellId)
+    rebuild(&a, source)
+    rebuild(&a, target)
+    queueSave(&a)
+    presentFlower(&a, target)
+    a.focusLeaf(id)
+}
+
+fn showLeaf(&a app, id String) void {
+    const cellId = a.leafCell(id)
+    const found = a.takeCell(cellId)
+    match found {
+        Some(item): {
+            var held = $item
+            held.Show(id)
+            a.putCell($held)
+        }
+        None: {}
+    }
+}
+
+fn dropTile(&a app, source String, target String, zone singularity.TileZone) void {
+    if source == target return
+    const sourceFlower = a.leafFlower(source)
+    const targetFlower = a.leafFlower(target)
+    if sourceFlower == "" || targetFlower == "" return
+    if sourceFlower != targetFlower && a.leavesIn(sourceFlower) <= 1 return
+    const sourceCell = a.leafCell(source)
+    const targetCell = a.leafCell(target)
+    const center = singularity.TileZoneCenter(zone)
+    if sourceCell == targetCell && center {
+        showLeaf(&a, source)
+        a.focusLeaf(source)
+        return
+    }
+    ensureLayout(&a, sourceFlower)
+    ensureLayout(&a, targetFlower)
+    if removeFromCell(&a, sourceCell, source) {
+        removeCellFromFlower(&a, sourceFlower, sourceCell)
+    }
+    a.order = a.order.Without(source)
+    const index = a.order.Find(target)
+    var position = a.order.Len()
+    if index >= 0 {
+        position = index
+        if !singularity.TileZoneBefore(zone) {
+            position = index + 1
+        }
+    }
+    a.order = a.order.WithAt(position, text.Copy(source))
+    if center {
+        a.setLeafPlace(source, targetFlower, targetCell)
+        addToCell(&a, targetCell, source, true)
+    }
+    if !center {
+        const moved = createCell(&a, targetFlower)
+        a.setLeafPlace(source, targetFlower, moved)
+        addToCell(&a, moved, source, true)
+        placeCell(&a, targetFlower, targetCell, moved, zone)
+    }
+    rebuild(&a, sourceFlower)
+    if sourceFlower != targetFlower {
+        rebuild(&a, targetFlower)
+    }
+    queueSave(&a)
+    a.focusLeaf(source)
+}
+
+fn ensureLayout(&a app, flower String) void {
+    const found = a.takeFlower(flower)
+    match found {
+        Some(item): {
+            var held = $item
+            discard held.EnsureLayout()
+            a.putFlower($held)
+        }
+        None: {}
+    }
+}
+
+fn placeCell(&a app, flower String,
+    target String,
+    inserted String,
+    zone singularity.TileZone
+) void {
+    const found = a.takeFlower(flower)
+    match found {
+        Some(item): {
+            var held = $item
+            var index = held.cells.Find(target)
+            if !singularity.TileZoneBefore(zone) {
+                index += 1
+            }
+            if index < 0 {
+                index = 0
+            }
+            if index > held.cells.Len() {
+                index = held.cells.Len()
+            }
+            held.cells = held.cells.WithAt(index, text.Copy(inserted))
+            held.PlaceInLayout(target, inserted, zone)
+            a.putFlower($held)
+        }
+        None: {}
+    }
+}
+
+fn rebuild(&a app, flower String) void {
+    const found = a.takeFlower(flower)
+    match found {
+        Some(item): {
+            var held = $item
+            detachCells(&a, held.cells, held.box)
+            singularity.ClearBox(held.box)
+            if held.cells.Len() == 0 {
+                held.ForgetLayout()
+                a.putFlower($held)
+                return
+            }
+            discard held.EnsureLayout()
+            if !held.layout.IsEmpty() {
+                held.box.Append(
+                    buildTiled(
+                        &a.cells,
+                        held.layout,
+                        0,
+                        held.box.GetWidth(),
+                        held.box.GetHeight()
+                    )
+                )
+            }
+            a.putFlower($held)
+        }
+        None: {}
+    }
+}
+
+fn detachCells(&a app, cells texts.List, box gtk.Box) void {
+    var index = 0
+    while index < cells.Len() {
+        const pointer = cellRootPointer(&a.cells, cells.At(index))
+        index += 1
+        if isNull(pointer) continue
+        detachFromParent(gtk.WidgetFrom(pointer, false), box)
+    }
+}
+
+fn fallbackTheme(accent String, dark bool) singularity.TerminalTheme {
+    const found = singularity.TerminalThemeById("onedark", accent, dark)
+    match found {
+        Some(theme): {
+            return theme
+        }
+        None: {
+            return singularity.AutoTerminalTheme(accent, dark)
+        }
+    }
+}
+
+fn backgroundAlpha() f64 {
+    const effect = singularity.BackgroundEffect()
+    if effect == "liquid" return 0.62
+    if effect == "glass" return 0.72
+    if effect == "blur" return 0.78
+    1.0
+}
+
+fn makeLook(
+    family String,
+    size i32,
+    scrollback i32,
+    theme singularity.TerminalTheme,
+    alpha f64
+) terminalLook {
+    var palette [16]u32 = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    var index = 0
+    while index < 16 && index < theme.Palette.Len() {
+        palette[unsignedIndex(index)] =
+            singularity.ColorValue(theme.Palette.At(index))
+        index += 1
+    }
+    const lines = scrollbackLines(scrollback)
+    terminalLook {
+        font = family + " " + decimal(i64.From(size))
+        scrollback = lines
+        foreground = singularity.ColorValue(theme.Foreground)
+        background = singularity.ColorValue(theme.Background)
+        palette = palette
+        alpha = alpha
+    }
+}
+
+fn scrollbackLines(value i32) u32 {
+    const lines = u32.From(value) else {
+        return 0
+    }
+    lines
+}
+
+fn unsignedIndex(value i32) usize {
+    const index = usize.From(value) else {
+        return 0
+    }
+    index
+}

@@ -1,0 +1,162 @@
+package leafs
+
+import std.json
+import std.text
+import texts
+
+fn parseObject(source String) Option<own json.Object> {
+    const parsed = json.Parse(source) else {
+        return .None
+    }
+    match parsed {
+        Object(found): {
+            var taken = $found
+            return .Some($taken)
+        }
+        _: {
+            return .None
+        }
+    }
+}
+
+fn takeText(&object json.Object, key String, fallback String) String {
+    const found = object.Take(key)
+    match found {
+        Some(value): {
+            match value {
+                Text(content): {
+                    return text.Copy(content)
+                }
+                _: {
+                    return text.Copy(fallback)
+                }
+            }
+        }
+        None: {
+            return text.Copy(fallback)
+        }
+    }
+}
+
+fn takeNumber(&object json.Object, key String, fallback i64) i64 {
+    const found = object.Take(key)
+    match found {
+        Some(value): {
+            match value {
+                Number(spelled): {
+                    return parseNumber(spelled, fallback)
+                }
+                _: {
+                    return fallback
+                }
+            }
+        }
+        None: {
+            return fallback
+        }
+    }
+}
+
+fn takeBool(&object json.Object, key String, fallback bool) bool {
+    const found = object.Take(key)
+    match found {
+        Some(value): {
+            match value {
+                Bool(flag): {
+                    return flag
+                }
+                _: {
+                    return fallback
+                }
+            }
+        }
+        None: {
+            return fallback
+        }
+    }
+}
+
+fn hasKey(&object json.Object, key String) bool {
+    const found = object.Take(key)
+    match found {
+        Some(value): {
+            object.Set(text.Copy(key), $value) else error {
+                discard error
+                return false
+            }
+            return true
+        }
+        None: {
+            return false
+        }
+    }
+}
+
+fn takeObject(&object json.Object, key String) Option<own json.Object> {
+    const found = object.Take(key)
+    match found {
+        Some(value): {
+            match value {
+                Object(inner): {
+                    var taken = $inner
+                    return .Some($taken)
+                }
+                _: {
+                    return .None
+                }
+            }
+        }
+        None: {
+            return .None
+        }
+    }
+}
+
+fn takeArray(&object json.Object, key String) Option<own json.Array> {
+    const found = object.Take(key)
+    match found {
+        Some(value): {
+            match value {
+                Array(inner): {
+                    var taken = $inner
+                    return .Some($taken)
+                }
+                _: {
+                    return .None
+                }
+            }
+        }
+        None: {
+            return .None
+        }
+    }
+}
+
+fn popObject(&array json.Array) Option<own json.Object> {
+    const found = array.PopFront()
+    match found {
+        Some(value): {
+            match value {
+                Object(inner): {
+                    var taken = $inner
+                    return .Some($taken)
+                }
+                _: {
+                    return .None
+                }
+            }
+        }
+        None: {
+            return .None
+        }
+    }
+}
+
+fn jsonText(value String) String {
+    texts.JSONText(value)
+}
+
+fn jsonBool(value bool) String {
+    if value return "true"
+    "false"
+}

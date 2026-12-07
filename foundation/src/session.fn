@@ -1,0 +1,428 @@
+package leafs
+
+import std.json
+import reals
+import std.text
+import sit.gio
+import sit.glib
+import texts
+import singularity
+
+fn queueSave(&a app) void {
+    if a.restoring || a.saveSource != 0 return
+    const emitter = a.emitter
+    a.saveSource = glib.TimeoutAddFull(
+        0,
+        250,
+        fn() bool capture(emitter) {
+            emitter.Emit(saveSessionCode())
+            false
+        }
+    )
+}
+
+fn persistAll(&a app) void {
+    var remaining = a.leaves.Len()
+    while remaining > 0 {
+        remaining -= 1
+        const next = a.leaves.Dequeue()
+        match next {
+            Some(item): {
+                var held = $item
+                held.PersistState()
+                a.leaves.Enqueue($held)
+            }
+            None: {}
+        }
+    }
+}
+
+fn saveSession(&a app) void {
+    if a.hostShell return
+    updateEditActions(&a)
+    if !a.hasMain() return
+    persistAll(&a)
+    var windows = texts.NewList()
+    var index = 0
+    while index < a.flowerOrder.Len() {
+        const flower = a.flowerOrder.At(index)
+        const written = windowSession(&a, flower)
+        index += 1
+        if written != "" {
+            windows.Append($written)
+        }
+    }
+    const session = "{\"version\":3,\"windows\":[" +
+        texts.Join(windows, ",") + "]}"
+    discard a.settings.SetString("session", session)
+    gio.SettingsSync()
+}
+
+fn leafSession(&a app, id String) String {
+    const found = a.takeLeaf(id)
+    match found {
+        Some(item): {
+            var held = $item
+            const directory = held.WorkingDirectory()
+            a.putLeaf($held)
+            return "{\"id\":" + jsonText(id) + ",\"cwd\":" +
+                jsonText(directory) + "}"
+        }
+        None: {
+            return ""
+        }
+    }
+}
+
+fn cellSession(&a app, id String) String {
+    const leaves = a.cellLeaves(id)
+    const active = leaves.Find(a.cellActive(id))
+    var written = texts.NewList()
+    var index = 0
+    while index < leaves.Len() {
+        const entry = leafSession(&a, leaves.At(index))
+        index += 1
+        if entry != "" {
+            written.Append($entry)
+        }
+    }
+    var shown = active
+    if shown < 0 {
+        shown = 0
+    }
+    "{\"active\":" + decimal(i64.From(shown)) + ",\"leaves\":[" +
+        texts.Join(written, ",") + "]}"
+}
+
+fn windowSession(&a app, id String) String {
+    const found = a.takeFlower(id)
+    var cells = texts.NewList()
+    var main = false
+    var layout = ""
+    match found {
+        Some(item): {
+            var held = $item
+            cells = copyTexts(held.cells)
+            main = held.main
+            if held.EnsureLayout() && !held.layout.IsEmpty() {
+                layout = writeLayout(held.layout, 0, held.cells)
+            }
+            a.putFlower($held)
+        }
+        None: {
+            return ""
+        }
+    }
+    var written = texts.NewList()
+    var index = 0
+    while index < cells.Len() {
+        written.Append(cellSession(&a, cells.At(index)))
+        index += 1
+    }
+    var result = "{\"main\":" + jsonBool(main) + ",\"cells\":[" +
+        texts.Join(written, ",") + "]"
+    if layout != "" {
+        result = result + ",\"layout\":" + layout
+    }
+    result + "}"
+}
+
+fn restoreSession(&a app) void {
+    const source = a.settings.GetString("session")
+    if source == "" return
+    a.restoring = true
+    const parsed = json.Parse(source) else {
+        a.restoring = false
+        return
+    }
+    match parsed {
+        Array(panes): {
+            var list = $panes
+            restoreLegacy(&a, &list)
+        }
+        Object(session): {
+            var object = $session
+            restoreTiled(&a, &object)
+        }
+        _: {}
+    }
+    a.restoring = false
+}
+
+fn restoreLegacy(&a app, &panes json.Array) void {
+    const mainId = text.Copy(a.mainId)
+    while true {
+        const next = popObject(&panes)
+        match next {
+            Some(pane): {
+                var saved = $pane
+                const cellId = createCell(&a, mainId)
+                restoreLeaf(&a, &saved, mainId, cellId)
+                if a.cellLeaves(cellId).Len() == 0 {
+                    dropCell(&a, cellId)
+                    continue
+                }
+                appendCell(&a, mainId, cellId)
+            }
+            None: {
+                break
+            }
+        }
+    }
+    rebuild(&a, mainId)
+}
+
+fn appendCell(&a app, flower String, cellId String) void {
+    const found = a.takeFlower(flower)
+    match found {
+        Some(item): {
+            var held = $item
+            held.cells.Append(text.Copy(cellId))
+            a.putFlower($held)
+        }
+        None: {}
+    }
+}
+
+fn restoreTiled(&a app, &session json.Object) void {
+    const windows = takeArray(&session, "windows")
+    match windows {
+        Some(found): {
+            var list = $found
+            var restoredMain = false
+            while true {
+                const next = popObject(&list)
+                match next {
+                    Some(window): {
+                        var saved = $window
+                        restoredMain = restoreOneWindow(
+                            &a,
+                            &saved,
+                            restoredMain
+                        )
+                    }
+                    None: {
+                        break
+                    }
+                }
+            }
+        }
+        None: {}
+    }
+}
+
+fn restoreOneWindow(&a app, &saved json.Object, restoredMain bool) bool {
+    const mainId = text.Copy(a.mainId)
+    if !hasKey(&saved, "cells") return restoredMain
+    const wantsMain = takeBool(&saved, "main", false)
+    if wantsMain && !restoredMain {
+        restoreWindowSession(&a, &saved, mainId)
+        return true
+    }
+    const flower = createFlower(&a)
+    restoreWindowSession(&a, &saved, flower)
+    presentFlower(&a, flower)
+    restoredMain
+}
+
+fn restoreWindowSession(&a app, &saved json.Object, flower String) void {
+    const cells = takeArray(&saved, "cells")
+    match cells {
+        Some(found): {
+            var list = $found
+            while true {
+                const next = popObject(&list)
+                match next {
+                    Some(entry): {
+                        var savedCell = $entry
+                        restoreCell(&a, &savedCell, flower)
+                    }
+                    None: {
+                        break
+                    }
+                }
+            }
+        }
+        None: {}
+    }
+    const layout = takeObject(&saved, "layout")
+    match layout {
+        Some(found): {
+            var object = $found
+            const ids = a.flowerCells(flower)
+            const tree = readLayout(&object, ids)
+            match tree {
+                Some(read): setFlowerLayout(&a, flower, read)
+                None: {}
+            }
+        }
+        None: {}
+    }
+    rebuild(&a, flower)
+}
+
+fn setFlowerLayout(&a app, flower String, tree singularity.TileTree) void {
+    const found = a.takeFlower(flower)
+    match found {
+        Some(item): {
+            var held = $item
+            const copied = singularity.TileTreeFromNodes(tree.Nodes())
+            match copied {
+                Some(found): {
+                    held.layout = found
+                }
+                None: {}
+            }
+            held.hasLayout = true
+            a.putFlower($held)
+        }
+        None: {}
+    }
+}
+
+fn restoreCell(&a app, &saved json.Object, flower String) void {
+    const active = takeNumber(&saved, "active", 0)
+    const leaves = takeArray(&saved, "leaves")
+    const cellId = createCell(&a, flower)
+    match leaves {
+        Some(found): {
+            var list = $found
+            while true {
+                const next = popObject(&list)
+                match next {
+                    Some(entry): {
+                        var savedLeaf = $entry
+                        restoreLeaf(&a, &savedLeaf, flower, cellId)
+                    }
+                    None: {
+                        break
+                    }
+                }
+            }
+        }
+        None: {}
+    }
+    const ids = a.cellLeaves(cellId)
+    if ids.Len() == 0 {
+        dropCell(&a, cellId)
+        return
+    }
+    appendCell(&a, flower, cellId)
+    var shown = active
+    if shown < 0 {
+        shown = 0
+    }
+    if shown > i64.From(ids.Len() - 1) {
+        shown = i64.From(ids.Len() - 1)
+    }
+    const index = i32.From(shown) else {
+        return
+    }
+    showLeaf(&a, ids.At(index))
+}
+
+fn restoreLeaf(&a app, &saved json.Object, flower String, cellId String) void {
+    var directory = takeText(&saved, "cwd", glib.GetHomeDir())
+    var id = takeText(&saved, "id", "")
+    if id == "" {
+        id = glib.UuidStringRandom()
+    }
+    if !singularity.IsFolder(directory) {
+        directory = glib.GetHomeDir()
+    }
+    const leafId = newLeafIn(&a, flower, cellId, directory, id, emptyList())
+    if leafId == "" return
+    a.order.Append(text.Copy(leafId))
+    addToCell(&a, cellId, leafId, false)
+}
+
+fn failedLayout() layoutRead {
+    layoutRead { nodes = texts.NewList() count = 0 valid = false }
+}
+
+struct layoutRead {
+    nodes texts.List
+    count i32
+    valid bool
+}
+
+fn readLayoutNode(&saved json.Object, cells texts.List, depth i32) layoutRead {
+    if depth > 64 return failedLayout()
+    if hasKey(&saved, "cell") {
+        const index = takeNumber(&saved, "cell", -1)
+        if index < 0 || index >= i64.From(cells.Len()) return failedLayout()
+        const at = i32.From(index) else {
+            return failedLayout()
+        }
+        return layoutRead {
+            nodes = listOf(singularity.TileLeafNode(cells.At(at)))
+            count = 1
+            valid = true
+        }
+    }
+    const orientation = takeText(&saved, "orientation", "")
+    const known = orientation == "horizontal" || orientation == "vertical"
+    if !known return failedLayout()
+    const first = takeObject(&saved, "start")
+    const second = takeObject(&saved, "end")
+    var start = failedLayout()
+    var end = failedLayout()
+    match first {
+        Some(found): {
+            var object = $found
+            start = readLayoutNode(&object, cells, depth + 1)
+        }
+        None: {}
+    }
+    match second {
+        Some(found): {
+            var object = $found
+            end = readLayoutNode(&object, cells, depth + 1)
+        }
+        None: {}
+    }
+    if !start.valid || !end.valid return failedLayout()
+    const total = start.count + end.count
+    const ratio = reals.Of(i64.From(start.count)) / reals.Of(i64.From(total))
+    var nodes = listOf(
+        singularity.TileSplitNode(orientation == "horizontal", ratio)
+    )
+    var index = 0
+    while index < start.nodes.Len() {
+        nodes.Append(start.nodes.At(index))
+        index += 1
+    }
+    index = 0
+    while index < end.nodes.Len() {
+        nodes.Append(end.nodes.At(index))
+        index += 1
+    }
+    layoutRead { nodes = nodes count = total valid = true }
+}
+
+fn readLayout(
+    &saved json.Object,
+    cells texts.List
+) Option<singularity.TileTree> {
+    const read = readLayoutNode(&saved, cells, 0)
+    if !read.valid return .None
+    const tree = singularity.TileTreeFromNodes(read.nodes)
+    match tree {
+        Some(found): {
+            const tiles = found.Tiles()
+            if tiles.Len() != cells.Len() return .None
+            var seen = texts.NewList()
+            var index = 0
+            while index < tiles.Len() {
+                const id = tiles.At(index)
+                index += 1
+                if seen.Contains(id) || !cells.Contains(id) return .None
+                seen.Append(text.Copy(id))
+            }
+            return .Some(found)
+        }
+        None: {
+            return .None
+        }
+    }
+}

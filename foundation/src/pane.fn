@@ -1,0 +1,644 @@
+package leafs
+
+import std.text
+import reals
+import vt.gtk as terminal
+import sit.glib
+import sit.gobject
+import sit.gtk
+import texts
+import singularity
+
+fn tileKind() String {
+    "LeafTile"
+}
+
+// Holds what a new leaf needs to know.
+struct leafSpec {
+    id String
+    directory String
+    command texts.List
+    hostShell bool
+    flower String
+    cell String
+}
+
+// Holds the font and colours of the terminals.
+struct terminalLook {
+    font String
+    scrollback u32
+    foreground u32
+    background u32
+    palette [16]u32
+    alpha f64
+}
+
+fn emitFrom(emitter singularity.Emitter, code u64, pointer *void) void {
+    emitter.EmitWith(code, gtk.WidgetFrom(pointer, false))
+}
+
+fn paneButton(
+    icon String,
+    tooltip String,
+    id String,
+    emitter singularity.Emitter,
+    code u64
+) gtk.Button {
+    const button = singularity.NewBubbleButton(icon, tooltip)
+    button.SetName(id)
+    const pointer = button.Pointer()
+    discard button.ConnectClicked(
+        fn() void capture(emitter, code, pointer) {
+            emitFrom(emitter, code, pointer)
+        }
+    )
+    button
+}
+
+fn menuItem(
+    menu singularity.ContextMenu,
+    label String,
+    icon String,
+    emitter singularity.Emitter,
+    code u64,
+    pointer *void
+) void {
+    menu.AddItem(
+        label,
+        icon,
+        fn() void capture(emitter, code, pointer) {
+            emitFrom(emitter, code, pointer)
+        }
+    )
+}
+
+fn addMenuButton(
+    id String,
+    root *void,
+    emitter singularity.Emitter
+) gtk.Button {
+    const button = singularity.NewBubbleButton(
+        "list-add-symbolic",
+        "New leaf / tab"
+    )
+    const anchor = button.Pointer()
+    discard button.ConnectClicked(
+        fn() void capture(anchor, root, emitter) {
+            const menu = singularity.NewContextMenu(
+                gtk.WidgetFrom(anchor, false)
+            )
+            menu.PointAt(0, 0)
+            menuItem(
+                menu,
+                "New Leaf",
+                "list-add-symbolic",
+                emitter,
+                paneAddCode(),
+                root
+            )
+            menuItem(
+                menu,
+                "New Tab",
+                "tab-new-symbolic",
+                emitter,
+                paneTabCode(),
+                root
+            )
+            menuItem(
+                menu,
+                "New Flower",
+                "window-new-symbolic",
+                emitter,
+                paneFlowerCode(),
+                root
+            )
+            menu.AddSeparator()
+            menuItem(
+                menu,
+                "Detach Leaf to Flower",
+                "window-restore-symbolic",
+                emitter,
+                paneDetachCode(),
+                root
+            )
+            menu.Popup()
+        }
+    )
+    discard id
+    button
+}
+
+fn closeMenuButton(root *void, emitter singularity.Emitter) gtk.Button {
+    const button = singularity.NewBubbleButton("window-close-symbolic", "Close")
+    const anchor = button.Pointer()
+    discard button.ConnectClicked(
+        fn() void capture(anchor, root, emitter) {
+            const menu = singularity.NewContextMenu(
+                gtk.WidgetFrom(anchor, false)
+            )
+            menu.PointAt(0, 0)
+            menuItem(
+                menu,
+                "Close Leaf",
+                "window-close-symbolic",
+                emitter,
+                paneCloseCode(),
+                root
+            )
+            menu.AddSeparator()
+            menuItem(
+                menu,
+                "Close All Leafs",
+                "application-exit-symbolic",
+                emitter,
+                paneCloseAllCode(),
+                root
+            )
+            menu.Popup()
+        }
+    )
+    button
+}
+
+fn gripButton() gtk.Button {
+    const button = singularity.NewBubbleButton(
+        "list-drag-handle-symbolic",
+        "Drag Window"
+    )
+    button.AddCssClass("flat")
+    singularity.AttachWindowDrag(button)
+    button
+}
+
+fn tileDragButton(id String) gtk.Button {
+    const button = singularity.NewBubbleButton(
+        "leaf-tile-drag-symbolic",
+        "Move Tile"
+    )
+    button.AddCssClass("flat")
+    button.AddCssClass("leaf-tile-drag-handle")
+    discard singularity.AttachDragSource(button, tileKind(), id, "dragging")
+    button
+}
+
+fn zoneNumber(zone singularity.TileZone) u32 {
+    match zone {
+        Left: 0
+        Right: 1
+        Top: 2
+        Bottom: 3
+        Center: 4
+    }
+}
+
+fn zoneOfNumber(number u32) singularity.TileZone {
+    if number == 0 return .Left
+    if number == 1 return .Right
+    if number == 2 return .Top
+    if number == 3 return .Bottom
+    .Center
+}
+
+fn colorChannel(value u32, shift u32) f64 {
+    reals.Of(i64.From((value >> shift) & 255)) / 255.0
+}
+
+fn drawDropZone(
+    canvas singularity.Canvas,
+    width i32,
+    height i32,
+    zone u32,
+    accent u32
+) void {
+    const wide = reals.Of(i64.From(width))
+    const tall = reals.Of(i64.From(height))
+    var x = 0.0
+    var y = 0.0
+    var w = wide
+    var h = tall
+    if zone == 0 {
+        w = wide / 2.0
+    }
+    if zone == 1 {
+        x = wide / 2.0
+        w = wide / 2.0
+    }
+    if zone == 2 {
+        h = tall / 2.0
+    }
+    if zone == 3 {
+        y = tall / 2.0
+        h = tall / 2.0
+    }
+    if zone == 4 {
+        x = wide * 0.2
+        y = tall * 0.2
+        w = wide * 0.6
+        h = tall * 0.6
+    }
+    const red = colorChannel(accent, 16)
+    const green = colorChannel(accent, 8)
+    const blue = colorChannel(accent, 0)
+    canvas.Rectangle(
+        x + 3.0,
+        y + 3.0,
+        reals.Larger(0.0, w - 6.0),
+        reals.Larger(0.0, h - 6.0)
+    )
+    canvas.SetColor(red, green, blue, 0.24)
+    canvas.FillPreserve()
+    canvas.SetColor(red, green, blue, 0.9)
+    canvas.SetLineWidth(2.0)
+    canvas.Stroke()
+}
+
+fn drawPauseButton(canvas singularity.Canvas, width i32, height i32) void {
+    const r = pauseButtonSize() / 2.0
+    canvas.Translate(
+        reals.Of(i64.From(width)) / 2.0 - r,
+        reals.Of(i64.From(height)) / 2.0 - r
+    )
+    canvas.Arc(r, r, r - 1.0, 0.0, 2.0 * 3.141592653589793)
+    canvas.SetColor(0.08, 0.08, 0.08, 0.72)
+    canvas.FillPreserve()
+    canvas.SetLineWidth(1.5)
+    canvas.SetColor(1.0, 1.0, 1.0, 0.35)
+    canvas.Stroke()
+    const h = pauseButtonSize() * 0.36
+    const w = h * 0.9
+    const x = r - w * 0.38
+    canvas.MoveTo(x, r - h / 2.0)
+    canvas.LineTo(x + w, r)
+    canvas.LineTo(x, r + h / 2.0)
+    canvas.ClosePath()
+    canvas.RoundJoins()
+    canvas.SetLineWidth(4.0)
+    canvas.SetColor(1.0, 1.0, 1.0, 0.95)
+    canvas.StrokePreserve()
+    canvas.Fill()
+}
+
+fn dropOverlay(zone glib.CellRef, accent glib.CellRef) gtk.Widget {
+    const area = singularity.NewDrawingArea(
+        fn(canvas singularity.Canvas, width i32, height i32) void capture(
+            zone,
+            accent
+        ) {
+            drawDropZone(canvas, width, height, zone.Get(), accent.Get())
+        }
+    )
+    area.SetHexpand(true)
+    area.SetVexpand(true)
+    area.SetCanTarget(false)
+    area.SetVisible(false)
+    area
+}
+
+fn pauseOverlay(root *void, emitter singularity.Emitter) gtk.Widget {
+    const area = singularity.NewDrawingArea(
+        fn(canvas singularity.Canvas, width i32, height i32) void {
+            drawPauseButton(canvas, width, height)
+        }
+    )
+    area.SetHexpand(true)
+    area.SetVexpand(true)
+    area.SetVisible(false)
+    area.SetCursorFromName("pointer")
+    const click = gtk.NewGestureClick()
+    const pointer = area.Pointer()
+    discard click.ConnectReleased(
+        fn(count i32, x f64, y f64) void capture(pointer, root, emitter) {
+            discard count
+            const shown = gtk.WidgetFrom(pointer, false)
+            const cx = reals.Of(i64.From(shown.GetWidth())) / 2.0
+            const cy = reals.Of(i64.From(shown.GetHeight())) / 2.0
+            const r = pauseButtonSize() / 2.0
+            if (x - cx) * (x - cx) + (y - cy) * (y - cy) > r * r return
+            emitFrom(emitter, paneResumeCode(), root)
+        }
+    )
+    area.AddController(click)
+    area
+}
+
+fn attachTileTarget(
+    root gtk.Box,
+    id String,
+    zone glib.CellRef,
+    overlay *void,
+    emitter singularity.Emitter
+) void {
+    const pointer = root.Pointer()
+    const leafId = text.Copy(id)
+    discard singularity.AttachDropTarget(
+        root,
+        tileKind(),
+        fn(x f64, y f64) void capture(pointer, zone, overlay) {
+            const shown = gtk.WidgetFrom(pointer, false)
+            const found = singularity.TileZoneAt(
+                x,
+                y,
+                reals.Of(i64.From(shown.GetWidth())),
+                reals.Of(i64.From(shown.GetHeight()))
+            )
+            zone.Set(zoneNumber(found))
+            const area = gtk.WidgetFrom(overlay, false)
+            area.SetVisible(true)
+            area.QueueDraw()
+        },
+        fn() void capture(overlay) {
+            gtk.WidgetFrom(overlay, false).SetVisible(false)
+        },
+        fn(payload String, x f64, y f64) bool capture(
+            pointer,
+            overlay,
+            $leafId,
+            emitter
+        ) {
+            gtk.WidgetFrom(overlay, false).SetVisible(false)
+            if payload == leafId return false
+            const shown = gtk.WidgetFrom(pointer, false)
+            const found = singularity.TileZoneAt(
+                x,
+                y,
+                reals.Of(i64.From(shown.GetWidth())),
+                reals.Of(i64.From(shown.GetHeight()))
+            )
+            const message = payload + "\n" + leafId + "\n" +
+                decimal(i64.From(zoneNumber(found)))
+            emitter.EmitWith(
+                paneTileDropCode(),
+                singularity.NewTextItem(message)
+            )
+            true
+        }
+    )
+}
+
+fn attachContextMenu(
+    content gtk.Widget,
+    id String,
+    emitter singularity.Emitter
+) void {
+    const click = gtk.NewGestureClick()
+    click.SetButton(3)
+    const leafId = text.Copy(id)
+    discard click.ConnectPressed(
+        fn(count i32, x f64, y f64) void capture($leafId, emitter) {
+            discard count
+            const message = leafId + "\n" +
+                decimal(reals.Whole(x)) + "\n" + decimal(reals.Whole(y))
+            emitter.EmitWith(
+                paneContextCode(),
+                singularity.NewTextItem(message)
+            )
+        }
+    )
+    content.AddController(click)
+}
+
+fn shellEnvironment(id String) String {
+    const history = historyPath(id)
+    if !singularity.FileExists(history) {
+        discard singularity.WritePrivateFile(history, "")
+    }
+    var entries = singularity.CurrentEnvironment()
+    entries = singularity.SetEnvironment(entries, "HISTFILE", history)
+    entries = singularity.SetEnvironment(entries, "HISTSIZE", "10000")
+    entries = singularity.SetEnvironment(entries, "HISTFILESIZE", "10000")
+    entries = singularity.SetEnvironment(
+        entries,
+        "LEAFS_COMMAND_STATE_FILE",
+        commandPath(id)
+    )
+    singularity.NulSeparated(entries)
+}
+
+fn shellArguments(id String, shell String) texts.List {
+    var arguments = listOf(shell)
+    if baseName(shell) != "bash" return arguments
+    const rc = rcPath(id)
+    discard singularity.WritePrivateFile(rc, historyScript())
+    arguments.Append("--rcfile")
+    arguments.Append($rc)
+    arguments.Append("-i")
+    arguments
+}
+
+fn leafArguments(spec leafSpec) texts.List {
+    if spec.command.Len() > 0 return copyTexts(spec.command)
+    if spec.hostShell return hostShellArguments()
+    shellArguments(spec.id, singularity.UserShell())
+}
+
+fn commandContext(id String) String {
+    const state = singularity.ReadTextFile(commandPath(id))
+    const newline = findFirst(state, "\n")
+    if newline < 0 return ""
+    const status = texts.TrimSpace(before(state, offset(newline)))
+    const command = texts.TrimSpace(after(state, offset(newline) + 1))
+    if command == "" return ""
+    "Last command: " + command + "\nExit status: " + status
+}
+
+fn sanitized(value String) String {
+    var builder = text.NewBuilder()
+    const size = text.ByteLen(value)
+    var start u64 = 0
+    var index u64 = 0
+    while index < size {
+        const code = texts.ByteAt(value, index)
+        const control = code < 32 && code != 9 && code != 10 && code != 13
+        if control || code == 127 {
+            const wrote = builder.Write(texts.Slice(value, start, index)) else {
+                return ""
+            }
+            discard wrote
+            start = index + 1
+        }
+        index += 1
+    }
+    const tail = builder.Write(texts.Slice(value, start, size)) else {
+        return ""
+    }
+    discard tail
+    const done = builder.Finish() else {
+        return ""
+    }
+    done
+}
+
+fn previousContext(id String) String {
+    var context = singularity.ReadTextFile(snapshotPath(id))
+    context = texts.TrimSpace(context)
+    if context == "" {
+        context = commandContext(id)
+    }
+    if context == "" return ""
+    const clean = texts.Replace(sanitized(context), "\r", "")
+    texts.Replace(clean, "\n", "\r\n") + "\r\n" + snapshotSeparator() + "\r\n"
+}
+
+fn isRemoteCommand(program String) bool {
+    program == "ssh" || text.EndsWith(program, "/ssh") || program == "mosh" ||
+        text.EndsWith(program, "/mosh")
+}
+
+fn sshHostOf(command texts.List) String {
+    if command.Len() == 0 || !isRemoteCommand(command.At(0)) return ""
+    var index = command.Len() - 1
+    while index >= 1 {
+        const argument = command.At(index)
+        index -= 1
+        if argument == "" || text.StartsWith(argument, "-") continue
+        const at = findFirst(argument, "@")
+        if at >= 0 return after(argument, offset(at) + 1)
+        return argument
+    }
+    ""
+}
+
+fn startDirectory(directory String) String {
+    if directory == "" return glib.GetHomeDir()
+    text.Copy(directory)
+}
+
+fn newLeaf(
+    spec leafSpec,
+    look terminalLook,
+    accent glib.CellRef,
+    emitter singularity.Emitter
+) Result<own leaf, String> {
+    discard singularity.MakePrivateFolder(stateDirectory())
+    const created = terminal.New(
+        emitter,
+        singularity.NulSeparated(leafArguments(spec)),
+        shellEnvironment(spec.id),
+        startDirectory(spec.directory)
+    ) else error {
+        return .Err(error)
+    }
+    var screen = $created
+    const context = previousContext(spec.id)
+    if context != "" {
+        screen.Feed(context)
+    }
+    const content = screen.Widget()
+    content.SetHexpand(true)
+    content.SetVexpand(true)
+    content.AddCssClass("leafs-terminal")
+    screen.SetPadding(6, 12, 6, 12)
+    const zone = glib.NewCell()
+    const parts = buildPane(spec.id, content, zone.Ref(), accent, emitter)
+    var made = own leaf {
+        id = text.Copy(spec.id)
+        screen = $screen
+        pane = $parts
+        zone = $zone
+        flower = text.Copy(spec.flower)
+        cell = text.Copy(spec.cell)
+        paused = false
+        closing = false
+        direct = spec.command.Len() > 0
+        sshHost = sshHostOf(spec.command)
+        snapshotSource = 0
+        settleSource = 0
+        lastOutput = 0
+        movedLine = ""
+        movedPaused = false
+        moving = false
+    }
+    made.ApplySettings(look)
+    .Ok(made)
+}
+
+struct paneParts {
+    root gtk.Box
+    pause gtk.Button
+    paused gtk.Widget
+    drop gtk.Widget
+    menu gtk.Button
+}
+
+fn buildPane(
+    id String,
+    content gtk.Widget,
+    zone glib.CellRef,
+    accent glib.CellRef,
+    emitter singularity.Emitter
+) paneParts {
+    const root = gtk.NewBox(.Vertical, 0)
+    root.SetHexpand(true)
+    root.SetVexpand(true)
+    root.SetName(id)
+    const pointer = root.Pointer()
+    const controls = singularity.NewHoverControls()
+    controls.Root.AddCssClass("singularity-hover-on-content")
+    controls.SetContent(content)
+    controls.Add(gripButton())
+    controls.Add(tileDragButton(id))
+    controls.Add(addMenuButton(id, pointer, emitter))
+    controls.Add(
+        paneButton(
+            "network-server-symbolic",
+            "SSH Sessions",
+            id,
+            emitter,
+            paneSshCode()
+        )
+    )
+    controls.Add(
+        paneButton(
+            "window-restore-symbolic",
+            "Blooms",
+            id,
+            emitter,
+            paneBloomCode()
+        )
+    )
+    const menu = paneButton(
+        "open-menu-symbolic",
+        "App Menu",
+        id,
+        emitter,
+        paneMenuCode()
+    )
+    menu.SetVisible(false)
+    controls.Add(menu)
+    const pause = paneButton(
+        "media-playback-pause-symbolic",
+        "Pause Leaf",
+        id,
+        emitter,
+        panePauseCode()
+    )
+    controls.Add(pause)
+    controls.Add(
+        paneButton(
+            "emblem-system-symbolic",
+            "Settings",
+            id,
+            emitter,
+            paneSettingsCode()
+        )
+    )
+    controls.Add(closeMenuButton(pointer, emitter))
+    const layers = gtk.NewOverlay()
+    layers.SetHexpand(true)
+    layers.SetVexpand(true)
+    layers.SetChild(controls.Root)
+    const drop = dropOverlay(zone, accent)
+    layers.AddOverlay(drop)
+    const paused = pauseOverlay(pointer, emitter)
+    layers.AddOverlay(paused)
+    root.Append(layers)
+    attachTileTarget(root, id, zone, drop.Pointer(), emitter)
+    attachContextMenu(content, id, emitter)
+    paneParts {
+        root = root
+        pause = pause
+        paused = paused
+        drop = drop
+        menu = menu
+    }
+}

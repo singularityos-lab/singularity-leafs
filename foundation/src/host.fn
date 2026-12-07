@@ -1,0 +1,123 @@
+package leafs
+
+import texts
+import singularity
+
+fn hostShellAccent() String {
+    "#9b1c1c"
+}
+
+fn hostShellGate() String {
+    const script =
+        "marker=\"${XDG_CONFIG_HOME:-$HOME/.config}/singularity/leafs/host-sh" +
+        "ell-accepted\"\n" +
+        "if [ ! -e \"$marker\" ]; then\n" +
+        "    tries=0\n" +
+        "    cols=$(stty size 2>/dev/null | cut -d' ' -f2)\n" +
+        "    while [ \"$cols\" = 80 ] && [ $tries -lt 10 ]; do\n" +
+        "        sleep 0.1\n" +
+        "        cols=$(stty size 2>/dev/null | cut -d' ' -f2)\n" +
+        "        tries=$((tries + 1))\n" +
+        "    done\n" +
+        "    [ -n \"$cols\" ] && [ \"$cols\" -gt 20 ] || cols=80\n" +
+        "    printf '\\033[1;31mHOST SHELL\\033[0m\\n\\n'\n" +
+        "    printf '%s\\n\\n%s\\n' \\\n" +
+        "        'This shell runs directly on Sinty OS, outside the ush " +
+        "sandbox that normally protects your system and your files. Anything " +
+        "you run here can read, change or delete whatever your account can " +
+        "reach. A single mistyped command, such as rm -rf on the wrong " +
+        "folder, can erase your files for good.' \\\n" +
+        "        'Your home and personal folders cannot be deleted from " +
+        "here, and a program that deletes many files is paused until you " +
+        "allow it. That only limits the damage; it does not undo it. " +
+        "Continue only if you know what you are doing.' | fold -s -w " +
+        "\"$cols\"\n" +
+        "    printf '\\nType \\033[1m\"yes\"\\033[0m to continue, or " +
+        "\\033[1m\"yes, always\"\\033[0m to continue and never ask again. " +
+        "Anything else closes this terminal.\\n' | fold -s -w \"$cols\"\n" +
+        "    printf '\\n> '\n" +
+        "    IFS= read -r answer || exit 1\n" +
+        "    answer=$(printf '%s' \"$answer\" | tr '[:upper:]' '[:lower:]' | " +
+        "sed 's/^[[:space:]]*//; s/[[:space:]]*$//')\n" +
+        "    case \"$answer\" in\n" +
+        "        yes) ;;\n" +
+        "        \"yes, always\"|\"yes always\"|\"yes, always remember " +
+        "this\")\n" +
+        "            mkdir -p \"${marker%/*}\" && : > \"$marker\" ;;\n" +
+        "        *) exit 1 ;;\n" +
+        "    esac\n" +
+        "    printf '\\n'\n" +
+        "fi\n" +
+        "export PS1='\\[\\033[1;31m\\]host\\[\\033[0m\\] \\w \\$ '\n" +
+        "set -- \"$1\" -l\n" +
+        "case \"$1\" in\n" +
+        "*bash)\n" +
+        "    rc=\"${XDG_RUNTIME_DIR:-$HOME}/leafs-host-shell.rc\"\n" +
+        "    {\n" +
+        "        printf '%s\\n' '[ -r /etc/profile ] && . /etc/profile' '[ " +
+        "-r ~/.bashrc ] && . ~/.bashrc'\n" +
+        "        printf \"PS1='%s'\\n\" \"$PS1\"\n" +
+        "    } > \"$rc\"\n" +
+        "    set -- \"$1\" --rcfile \"$rc\" -i\n" +
+        "    ;;\n" +
+        "esac\n" +
+        "[ -x /usr/bin/ush ] && exec /usr/bin/ush --guard -- \"$@\"\n" +
+        "exec \"$@\"\n"
+    script
+}
+
+fn hostShellArguments() texts.List {
+    var shell = "/bin/sh"
+    if singularity.IsExecutable("/bin/bash") {
+        shell = "/bin/bash"
+    }
+    var arguments = texts.NewList()
+    arguments.Append("/bin/sh")
+    arguments.Append("-c")
+    arguments.Append(hostShellGate())
+    arguments.Append("leafs-host-shell")
+    arguments.Append($shell)
+    arguments
+}
+
+fn historyScript() String {
+    const script =
+        "if [ -r \"$HOME/.bashrc\" ]; then\n" +
+        "    . \"$HOME/.bashrc\"\n" +
+        "fi\n" +
+        "\n" +
+        "shopt -s histappend\n" +
+        "\n" +
+        "__leafs_history_sync() {\n" +
+        "    local status=$?\n" +
+        "    local command=\"\"\n" +
+        "    if [ \"${__leafs_history_ready:-0}\" = 1 ]; then\n" +
+        "        command=\"$(builtin history 1 2>/dev/null)\"\n" +
+        "        command=\"${command#\"${command%%[![:space:]]*}\"}\"\n" +
+        "        command=\"${command#* }\"\n" +
+        "        command=\"${command#\"${command%%[![:space:]]*}\"}\"\n" +
+        "    fi\n" +
+        "    builtin history -a\n" +
+        "    if [ \"${__leafs_history_ready:-0}\" = 1 ]; then\n" +
+        "        local tmp\n" +
+        "        tmp=\"${LEAFS_COMMAND_STATE_FILE}.tmp.$$\"\n" +
+        "        {\n" +
+        "            printf '%s\\n' \"$status\"\n" +
+        "            printf '%s\\n' \"$command\"\n" +
+        "        } > \"$tmp\"\n" +
+        "        chmod 600 \"$tmp\"\n" +
+        "        mv -f \"$tmp\" \"$LEAFS_COMMAND_STATE_FILE\"\n" +
+        "    else\n" +
+        "        __leafs_history_ready=1\n" +
+        "    fi\n" +
+        "    return \"$status\"\n" +
+        "}\n" +
+        "\n" +
+        "case \"$(declare -p PROMPT_COMMAND 2>/dev/null)\" in\n" +
+        "    \"declare -a\"*) PROMPT_COMMAND=(__leafs_history_sync " +
+        "\"${PROMPT_COMMAND[@]}\") ;;\n" +
+        "    *) PROMPT_COMMAND=\"__leafs_history_sync${PROMPT_COMMAND:+;$PROM" +
+        "PT_COMMAND}\" ;;\n" +
+        "esac\n"
+    script
+}

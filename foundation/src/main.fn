@@ -1,0 +1,760 @@
+package leafs
+
+import std.collections
+import std.text
+import sit.gio
+import sit.glib
+import sit.gobject
+import sit.gtk
+import texts
+import vt.gtk as terminal
+import singularity
+
+fn applicationId() String {
+    "dev.sinty.leafs"
+}
+
+fn schemaId() String {
+    "dev.sinty.leafs"
+}
+
+fn execCommand(arguments texts.List) texts.List {
+    var index = 1
+    while index < arguments.Len() {
+        const argument = arguments.At(index)
+        index += 1
+        const marker = argument == "-e" || argument == "-x" ||
+            argument == "--command" || argument == "--"
+        if !marker continue
+        var rest = texts.NewList()
+        while index < arguments.Len() {
+            rest.Append(text.Copy(arguments.At(index)))
+            index += 1
+        }
+        if rest.Len() == 1 && text.Contains(rest.At(0), " ") {
+            const parsed = singularity.ShellSplit(rest.At(0))
+            if parsed.Len() > 0 return parsed
+        }
+        return rest
+    }
+    texts.NewList()
+}
+
+fn workingDirectory(arguments texts.List) String {
+    var found = ""
+    var index = 1
+    while index < arguments.Len() {
+        const argument = arguments.At(index)
+        index += 1
+        if text.StartsWith(argument, "--working-directory=") {
+            found = after(argument, 20)
+            continue
+        }
+        const named = argument == "--working-directory" || argument == "-w"
+        if named && index < arguments.Len() {
+            found = text.Copy(arguments.At(index))
+            index += 1
+        }
+    }
+    found
+}
+
+fn commandLine(&a app, arguments texts.List) void {
+    const command = execCommand(arguments)
+    if command.Len() > 0 {
+        a.startupCommand = copyTexts(command)
+    }
+    const directory = workingDirectory(arguments)
+    if directory != "" {
+        a.startupDirectory = text.Copy(directory)
+    }
+    if a.startupDirectory != "" && a.hasMain() {
+        const folder = text.Copy(a.startupDirectory)
+        const run = copyTexts(a.startupCommand)
+        const main = text.Copy(a.mainId)
+        a.startupDirectory = ""
+        a.startupCommand = texts.NewList()
+        presentFlower(&a, main)
+        insertLeafAfter(&a, "", folder, "", run)
+        return
+    }
+    const fresh = arguments.Contains("--new-window")
+    if command.Len() == 0 && fresh && a.hasMain() {
+        openFlower(&a, "")
+        return
+    }
+    activate(&a)
+}
+
+fn activate(&a app) void {
+    if !a.hasMain() {
+        buildMain(&a)
+        return
+    }
+    const main = text.Copy(a.mainId)
+    presentFlower(&a, main)
+    if a.startupCommand.Len() == 0 return
+    const run = copyTexts(a.startupCommand)
+    a.startupCommand = texts.NewList()
+    insertLeafAfter(&a, "", "", "", run)
+}
+
+fn keepAction(command gio.SimpleAction) *void {
+    gobject.Ref(command.Pointer())
+}
+
+fn addAppActions(&a app) void {
+    discard a.application.AddAction("settings", openSettingsCode())
+    discard a.application.AddAction("new-leaf", newLeafCode())
+    discard a.application.AddAction("new-tab", newTabCode())
+    discard a.application.AddAction("new-flower", newFlowerCode())
+    discard a.application.AddAction("new-bloom", newBloomCode())
+    a.detachAction = keepAction(
+        a.application.AddAction("detach-leaf", detachLeafCode())
+    )
+    discard a.application.AddAction("close-leaf", closeLeafCode())
+    a.copyAction = keepAction(a.application.AddAction("copy", copyCode()))
+    discard a.application.AddAction("paste", pasteCode())
+    discard a.application.AddAction("select-all", selectAllCode())
+    discard a.application.AddAction("clear", clearCode())
+    discard a.application.AddAction("zoom-in", zoomInCode())
+    discard a.application.AddAction("zoom-out", zoomOutCode())
+    discard a.application.AddAction("zoom-reset", zoomResetCode())
+    discard a.application.AddAction("cheatsheet", cheatsheetCode())
+    discard a.application.AddAction("quit", quitCode())
+    a.application.SetAccels("app.new-leaf", listOf("<Control><Shift>n"))
+    a.application.SetAccels("app.new-tab", listOf("<Control><Shift>t"))
+    a.application.SetAccels("app.new-bloom", listOf("<Control><Shift>b"))
+    a.application.SetAccels("app.copy", listOf("<Control><Shift>c"))
+    a.application.SetAccels("app.paste", listOf("<Control><Shift>v"))
+    a.application.SetAccels("app.settings", listOf("<Control>comma"))
+    var zoomKeys = listOf("<Control>plus")
+    zoomKeys.Append("<Control>equal")
+    a.application.SetAccels("app.zoom-in", zoomKeys)
+    a.application.SetAccels("app.zoom-out", listOf("<Control>minus"))
+    a.application.SetAccels("app.zoom-reset", listOf("<Control>0"))
+    a.application.SetAccels("win.close", listOf("<Control><Shift>w"))
+    a.application.SetAccels("win.fullscreen", listOf("F11"))
+    a.application.SetAccels("app.cheatsheet", listOf("<Control><Shift>h"))
+    a.application.SetAccels("app.quit", listOf("<Control>q"))
+    a.application.SetMenubar(appMenu())
+}
+
+fn section(entries texts.List) gio.Menu {
+    singularity.MenuSection(entries)
+}
+
+fn pairs(first String, second String) texts.List {
+    var entries = listOf(first)
+    entries.Append(text.Copy(second))
+    entries
+}
+
+fn more(entries texts.List, label String, detailed String) texts.List {
+    var grown = copyTexts(entries)
+    grown.Append(text.Copy(label))
+    grown.Append(text.Copy(detailed))
+    grown
+}
+
+fn appMenu() gio.Menu {
+    const menu = gio.NewMenu()
+    const file = gio.NewMenu()
+    var created = pairs("New Leaf", "app.new-leaf")
+    created = more(created, "New Tab", "app.new-tab")
+    created = more(created, "New Flower", "app.new-flower")
+    created = more(created, "New Bloom", "app.new-bloom")
+    file.AppendSection("", section(created))
+    var leaves = pairs("Detach Leaf to Flower", "app.detach-leaf")
+    leaves = more(leaves, "Close Leaf", "app.close-leaf")
+    file.AppendSection("", section(leaves))
+    var windows = pairs("Close Window", "win.close")
+    windows = more(windows, "Quit", "app.quit")
+    file.AppendSection("", section(windows))
+    menu.AppendSubmenu("File", file)
+    const editing = gio.NewMenu()
+    var clipboard = pairs("Copy", "app.copy")
+    clipboard = more(clipboard, "Paste", "app.paste")
+    clipboard = more(clipboard, "Select All", "app.select-all")
+    editing.AppendSection("", section(clipboard))
+    editing.AppendSection("", section(pairs("Clear", "app.clear")))
+    editing.AppendSection("", section(pairs("Settings", "app.settings")))
+    menu.AppendSubmenu("Edit", editing)
+    const shown = gio.NewMenu()
+    var zooms = pairs("Zoom In", "app.zoom-in")
+    zooms = more(zooms, "Zoom Out", "app.zoom-out")
+    zooms = more(zooms, "Actual Size", "app.zoom-reset")
+    shown.AppendSection("", section(zooms))
+    shown.AppendSection("", section(pairs("Fullscreen", "win.fullscreen")))
+    shown.AppendSection(
+        "",
+        section(pairs("Command Cheatsheet", "app.cheatsheet"))
+    )
+    menu.AppendSubmenu("View", shown)
+    menu
+}
+
+fn syncMenuInWindow(&a app) void {
+    const wanted = !a.globalMenu.InUse()
+    if wanted == a.menuInWindow return
+    a.menuInWindow = wanted
+    var remaining = a.leaves.Len()
+    while remaining > 0 {
+        remaining -= 1
+        const next = a.leaves.Dequeue()
+        match next {
+            Some(item): {
+                var held = $item
+                held.pane.menu.SetVisible(wanted)
+                a.leaves.Enqueue($held)
+            }
+            None: {}
+        }
+    }
+}
+
+fn leafOfItem(item gobject.Object) String {
+    singularity.WidgetName(item)
+}
+
+fn handlePane(&a app, code u64, id String) bool {
+    if code == paneCloseCode() {
+        closeLeaf(&a, id)
+        return true
+    }
+    if code == paneAddCode() {
+        insertLeafAfter(&a, id, "", "", emptyList())
+        return true
+    }
+    if code == paneTabCode() {
+        insertTabAfter(&a, id, "", "", emptyList())
+        return true
+    }
+    if code == paneFlowerCode() {
+        openFlower(&a, "")
+        return true
+    }
+    if code == paneDetachCode() {
+        detachLeaf(&a, id)
+        return true
+    }
+    return handleWindowCommand(&a, code, id)
+}
+
+fn handleWindowCommand(&a app, code u64, id String) bool {
+    if code == paneSettingsCode() {
+        discard singularity.OpenAppSettings(schemaId())
+        return true
+    }
+    if code == paneCloseAllCode() {
+        closeAllWindows(&a)
+        return true
+    }
+    if code == panePauseAllCode() || code == paneResumeAllCode() {
+        pauseAll(&a, code == panePauseAllCode())
+        return true
+    }
+    return handleLeafCommand(&a, code, id)
+}
+
+fn handleLeafCommand(&a app, code u64, id String) bool {
+    if code == panePauseCode() {
+        togglePause(&a, id)
+        return true
+    }
+    if code == paneResumeCode() {
+        pauseLeaf(&a, id, false)
+        return true
+    }
+    if code == paneCopyCode() {
+        leafAction(&a, id, 0)
+        return true
+    }
+    if code == panePasteCode() {
+        leafAction(&a, id, 1)
+        return true
+    }
+    if code == paneClearCode() {
+        leafAction(&a, id, 3)
+        return true
+    }
+    if code == paneSnapshotCode() {
+        leafSnapshot(&a, id)
+        return true
+    }
+    if code == paneSettleCode() {
+        leafSettle(&a, id)
+        return true
+    }
+    false
+}
+
+fn handleButtons(&a app, code u64, item gobject.Object) bool {
+    if code == paneSshCode() {
+        showSshPopover(&a, item.Pointer())
+        return true
+    }
+    if code == paneBloomCode() {
+        showBloomPopover(&a, item.Pointer())
+        return true
+    }
+    if code == paneMenuCode() {
+        discard singularity.PopupAppMenu(
+            a.application,
+            gtk.WidgetFrom(item.Pointer(), false)
+        )
+        return true
+    }
+    false
+}
+
+fn handleLists(&a app, code u64, name String) void {
+    if code == sshConnectCode() {
+        connectSsh(&a, name)
+        return
+    }
+    if code == sshEditCode() {
+        const found = sessionById(&a, name)
+        sshDialog(mainWindow(&a), found, a.emitter)
+        return
+    }
+    if code == sshDeleteCode() {
+        deleteSsh(&a, name)
+        return
+    }
+    if code == cheatInsertCode() {
+        cheatInsert(&a, name)
+        return
+    }
+    handleBloomList(&a, code, name)
+}
+
+fn handleBloomList(&a app, code u64, name String) void {
+    const index = bloomIndex(&a, name)
+    if index < 0 return
+    const entry = text.Copy(a.bloomEntries.At(index))
+    if code == bloomRunCode() {
+        spawnBloom(&a, bloomLabel(entry), bloomCommand(entry))
+        return
+    }
+    if code == bloomEditCode() {
+        bloomDialog(
+            mainWindow(&a),
+            bloomLabel(entry),
+            bloomCommand(entry),
+            index,
+            a.emitter
+        )
+        return
+    }
+    if code == bloomDeleteCode() {
+        a.bloomEntries = a.bloomEntries.WithoutAt(index)
+        saveBlooms(&a)
+    }
+}
+
+fn handleNew(&a app, code u64) bool {
+    const focused = a.focusedLeaf()
+    if code == newLeafCode() {
+        insertLeafAfter(&a, focused, "", "", emptyList())
+        return true
+    }
+    if code == newTabCode() {
+        insertTabAfter(&a, focused, "", "", emptyList())
+        return true
+    }
+    if code == newFlowerCode() {
+        openFlower(&a, "")
+        return true
+    }
+    if code == newBloomCode() {
+        spawnBloom(&a, "", "")
+        return true
+    }
+    if code == detachLeafCode() {
+        detachLeaf(&a, focused)
+        return true
+    }
+    if code == closeLeafCode() {
+        closeLeaf(&a, focused)
+        return true
+    }
+    return handleEdit(&a, code, focused)
+}
+
+fn handleEdit(&a app, code u64, focused String) bool {
+    if code == copyCode() {
+        leafAction(&a, focused, 0)
+        return true
+    }
+    if code == pasteCode() {
+        leafAction(&a, focused, 1)
+        return true
+    }
+    if code == selectAllCode() {
+        leafAction(&a, focused, 2)
+        return true
+    }
+    if code == clearCode() {
+        leafAction(&a, focused, 3)
+        return true
+    }
+    false
+}
+
+fn handleMenu(&runtime singularity.Runtime, &a app, code u64) void {
+    if handleNew(&a, code) return
+    if code == openSettingsCode() {
+        discard singularity.OpenAppSettings(schemaId())
+        return
+    }
+    if code == zoomInCode() {
+        zoom(&a, 1)
+        return
+    }
+    if code == zoomOutCode() {
+        zoom(&a, -1)
+        return
+    }
+    if code == zoomResetCode() {
+        zoom(&a, 0)
+        return
+    }
+    handleWindowMenu(&runtime, &a, code)
+}
+
+fn handleWindowMenu(&runtime singularity.Runtime, &a app, code u64) void {
+    if code == cheatsheetCode() {
+        toggleCheatsheet(&a)
+        return
+    }
+    if code == quitCode() {
+        saveSession(&a)
+        const main = text.Copy(a.mainId)
+        closeWindow(&a, main)
+        return
+    }
+    if code == globalMenuCode() {
+        a.globalMenu.Refresh()
+        syncMenuInWindow(&a)
+        return
+    }
+    const look = code == fontChangedCode() || code == schemeChangedCode() ||
+        code == themeChangedCode()
+    if !look return
+    a.dark = runtime.AppDark()
+    a.accentHex = runtime.Accent()
+    refreshAccent(&a)
+    syncWindowChrome(&runtime, &a)
+    applySettingsToAll(&a)
+}
+
+fn refreshAccent(&a app) void {
+    if a.hostShell {
+        a.accentHex = hostShellAccent()
+    }
+    a.accent.Ref().Set(singularity.ColorValue(a.accentHex))
+}
+
+fn handleText(&a app, code u64, item gobject.Object) bool {
+    if code == paneTileDropCode() {
+        tileDrop(&a, singularity.ItemText(item))
+        return true
+    }
+    if code == paneContextCode() {
+        contextMenu(&a, singularity.ItemText(item))
+        return true
+    }
+    if code == pasteImageCode() {
+        pastedImage(&a, singularity.ItemText(item))
+        return true
+    }
+    if code == sshSaveCode() {
+        saveSsh(&a, singularity.ItemText(item))
+        return true
+    }
+    if code == bloomSaveCode() {
+        saveBloom(&a, singularity.ItemText(item))
+        return true
+    }
+    if code == cheatSearchCode() {
+        cheatSearch(&a, singularity.ItemText(item))
+        return true
+    }
+    if code == dockItemCode() {
+        dockItem(&a, singularity.ItemText(item))
+        return true
+    }
+    false
+}
+
+fn handleChips(&a app, code u64, item gobject.Object) bool {
+    if code == chipActivateCode() {
+        showLeafIn(&a, singularity.ChipId(item))
+        return true
+    }
+    if code == chipCloseCode() {
+        closeLeaf(&a, singularity.ChipId(item))
+        return true
+    }
+    if code == chipReorderCode() {
+        reorderCellOf(&a, singularity.ChipId(item))
+        return true
+    }
+    false
+}
+
+fn handleItem(&a app, code u64, item gobject.Object) void {
+    if code == windowCloseCode() {
+        windowClosed(&a, gtk.WidgetFrom(item.Pointer(), false).GetName())
+        return
+    }
+    if code == commandLineCode() {
+        commandLine(&a, singularity.CommandLineArguments(item))
+        return
+    }
+    if code == searchCallCode() {
+        handleSearch(&a, singularity.SearchCallOf(item))
+        return
+    }
+    if code == agentCallCode() {
+        handleAgent(&a, singularity.AgentCallOf(item))
+        return
+    }
+    if code == bloomCloseCode() {
+        closeBloom(&a, item.Pointer())
+        return
+    }
+    handleWidgetItem(&a, code, item)
+}
+
+fn handleWidgetItem(&a app, code u64, item gobject.Object) void {
+    if code == cheatCloseCode() {
+        a.cheat.panelRoot = nullPointer()
+        focusCheatTarget(&a)
+        return
+    }
+    if handleButtons(&a, code, item) return
+    if handleText(&a, code, item) return
+    if handleChips(&a, code, item) return
+    const name = leafOfItem(item)
+    if handlePane(&a, code, name) return
+    handleLists(&a, code, name)
+}
+
+fn handlePlain(&runtime singularity.Runtime, &a app, code u64) void {
+    if code == activateCode() {
+        activate(&a)
+        return
+    }
+    if code == saveSessionCode() {
+        a.saveSource = 0
+        saveSession(&a)
+        return
+    }
+    if code == intentTickCode() {
+        intentTick(&a)
+        return
+    }
+    if code == sshNewCode() {
+        sshDialog(mainWindow(&a), .None, a.emitter)
+        return
+    }
+    if code == bloomNewCode() {
+        bloomDialog(mainWindow(&a), "", "", -1, a.emitter)
+        return
+    }
+    if code == cheatCloseCode() {
+        closeCheatsheet(&a)
+        return
+    }
+    if code == cheatFirstCode() {
+        cheatFirst(&a)
+        return
+    }
+    handleMenu(&runtime, &a, code)
+}
+
+fn handle(
+    &runtime singularity.Runtime,
+    &a app,
+    code u64,
+    item Option<gobject.Object>
+) void {
+    match item {
+        Some(found): {
+            if terminal.Owns(code) {
+                if !bloomTerminal(&a, code, found) {
+                    leafTerminal(&a, code, found)
+                }
+                return
+            }
+            handleItem(&a, code, found)
+        }
+        None: {
+            handlePlain(&runtime, &a, code)
+        }
+    }
+}
+
+fn newApp(
+    &runtime singularity.Runtime,
+    application singularity.Application,
+    settings gio.Settings,
+    hostShell bool
+) own app {
+    const emitter = runtime.Emitter()
+    var accentHex = runtime.Accent()
+    if hostShell {
+        accentHex = hostShellAccent()
+    }
+    own app {
+        emitter = emitter
+        application = singularity.ApplicationHandle(application)
+        settings = gio.SettingsFrom(settings.Pointer(), false)
+        hostShell = hostShell
+        leaves = collections.NewQueue<own leaf>()
+        order = texts.NewList()
+        cells = collections.NewQueue<own cell>()
+        flowers = collections.NewQueue<own flower>()
+        flowerOrder = texts.NewList()
+        mainId = ""
+        accent = glib.NewCell()
+        blooms = collections.NewQueue<own bloomView>()
+        bloomCascade = 0
+        saveSource = 0
+        restoring = false
+        copyAction = nullPointer()
+        detachAction = nullPointer()
+        menuInWindow = false
+        globalMenu = singularity.WatchGlobalMenu(emitter, globalMenuCode())
+        chromeDark = -1
+        dark = runtime.AppDark()
+        accentHex = accentHex
+        startupCommand = texts.NewList()
+        startupDirectory = ""
+        cheat = newCheatState()
+        sshEntries = texts.NewList()
+        bloomEntries = texts.NewList()
+        agent = singularity.NewAppAgent(application)
+        runs = collections.NewQueue<own pendingRun>()
+        quit = false
+    }
+}
+
+fn watchLook(settings gio.Settings, emitter singularity.Emitter) void {
+    const keys = texts.Split("font-family font-size scrollback-lines", 32)
+    var index = 0
+    while index < keys.Len() {
+        discard singularity.WatchSetting(
+            settings,
+            keys.At(index),
+            emitter.Handler(fontChangedCode())
+        )
+        index += 1
+    }
+    discard singularity.WatchSetting(
+        settings,
+        "color-scheme",
+        emitter.Handler(schemeChangedCode())
+    )
+}
+
+fn main(args [String]) i32 {
+    var arguments = texts.NewList()
+    var at usize = 0
+    while at < len(args) {
+        arguments.Append(text.Copy(args[at]))
+        at += 1
+    }
+    const hostShell = arguments.Contains("--host-shell")
+    var runtime = singularity.Start(applicationId(), "Leafs")
+    const emitter = runtime.Emitter()
+    const application = singularity.NewApplication(
+        applicationId(),
+        emitter,
+        !hostShell,
+        activateCode(),
+        commandLineCode()
+    )
+    const remote = application.Register(arguments)
+    match remote {
+        Some(status): {
+            return status
+        }
+        None: {}
+    }
+    const found = singularity.AppSettings(schemaId())
+    match found {
+        Some(settings): {
+            return run(&runtime, application, settings, hostShell, arguments)
+        }
+        None: {
+            return 1
+        }
+    }
+}
+
+fn run(
+    &runtime singularity.Runtime,
+    application singularity.Application,
+    settings gio.Settings,
+    hostShell bool,
+    arguments texts.List
+) i32 {
+    const emitter = runtime.Emitter()
+    singularity.LoadCssUnderTheme(leafsCss())
+    installTileIcon()
+    var state = newApp(&runtime, application, settings, hostShell)
+    refreshAccent(&state)
+    if hostShell {
+        runtime.ForceAccent(hostShellAccent())
+    }
+    addAppActions(&state)
+    installIntents(&state.agent)
+    loadEntries(&state)
+    updateDockMenu(&state)
+    const search = singularity.ExportSearchProvider(
+        application,
+        emitter,
+        searchCallCode()
+    )
+    const agent = singularity.ExportAppAgent(
+        application,
+        emitter,
+        agentCallCode()
+    )
+    watchLook(settings, emitter)
+    runtime.NotifyThemeChanges(themeChangedCode())
+    syncWindowChrome(&runtime, &state)
+    syncMenuInWindow(&state)
+    commandLine(&state, arguments)
+    while !state.quit {
+        const next = runtime.Next()
+        match next {
+            Some(event): {
+                var taken = $event
+                const item = replace taken.Item with .None
+                handle(&runtime, &state, taken.Code, item)
+            }
+            None: {
+                state.quit = true
+            }
+        }
+    }
+    saveSession(&state)
+    release(search)
+    release(agent)
+    0
+}
+
+fn release(exported Result<own singularity.Export, String>) void {
+    match exported {
+        Ok(held): {
+            discard held
+        }
+        Err(error): {
+            discard error
+        }
+    }
+}

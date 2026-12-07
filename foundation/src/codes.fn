@@ -1,0 +1,313 @@
+package leafs
+
+fn activateCode() u64 {
+    1
+}
+
+fn commandLineCode() u64 {
+    2
+}
+
+fn windowCloseCode() u64 {
+    3
+}
+
+fn newLeafCode() u64 {
+    4
+}
+
+fn newTabCode() u64 {
+    5
+}
+
+fn newFlowerCode() u64 {
+    6
+}
+
+fn newBloomCode() u64 {
+    7
+}
+
+fn detachLeafCode() u64 {
+    8
+}
+
+fn closeLeafCode() u64 {
+    9
+}
+
+fn copyCode() u64 {
+    10
+}
+
+fn pasteCode() u64 {
+    11
+}
+
+fn selectAllCode() u64 {
+    12
+}
+
+fn clearCode() u64 {
+    13
+}
+
+fn openSettingsCode() u64 {
+    14
+}
+
+fn zoomInCode() u64 {
+    15
+}
+
+fn zoomOutCode() u64 {
+    16
+}
+
+fn zoomResetCode() u64 {
+    17
+}
+
+fn cheatsheetCode() u64 {
+    18
+}
+
+fn quitCode() u64 {
+    19
+}
+
+fn closeWindowCode() u64 {
+    20
+}
+
+fn fullscreenCode() u64 {
+    21
+}
+
+fn fontChangedCode() u64 {
+    22
+}
+
+fn schemeChangedCode() u64 {
+    23
+}
+
+fn accentChangedCode() u64 {
+    24
+}
+
+fn effectChangedCode() u64 {
+    25
+}
+
+fn themeChangedCode() u64 {
+    26
+}
+
+fn globalMenuCode() u64 {
+    27
+}
+
+fn paneCloseCode() u64 {
+    28
+}
+
+fn paneAddCode() u64 {
+    29
+}
+
+fn paneTabCode() u64 {
+    30
+}
+
+fn paneFlowerCode() u64 {
+    31
+}
+
+fn paneDetachCode() u64 {
+    32
+}
+
+fn paneSettingsCode() u64 {
+    33
+}
+
+fn paneCloseAllCode() u64 {
+    34
+}
+
+fn panePauseAllCode() u64 {
+    35
+}
+
+fn paneResumeAllCode() u64 {
+    36
+}
+
+fn panePauseCode() u64 {
+    37
+}
+
+fn paneResumeCode() u64 {
+    38
+}
+
+fn paneSshCode() u64 {
+    39
+}
+
+fn paneBloomCode() u64 {
+    40
+}
+
+fn paneMenuCode() u64 {
+    41
+}
+
+fn paneAddMenuCode() u64 {
+    42
+}
+
+fn paneCloseMenuCode() u64 {
+    43
+}
+
+fn paneTileDropCode() u64 {
+    44
+}
+
+fn paneContextCode() u64 {
+    45
+}
+
+fn paneCopyCode() u64 {
+    46
+}
+
+fn panePasteCode() u64 {
+    47
+}
+
+fn paneClearCode() u64 {
+    48
+}
+
+fn paneSnapshotCode() u64 {
+    49
+}
+
+fn paneSettleCode() u64 {
+    50
+}
+
+fn paneMovedCode() u64 {
+    51
+}
+
+fn paneResumeClickCode() u64 {
+    52
+}
+
+fn chipActivateCode() u64 {
+    53
+}
+
+fn chipCloseCode() u64 {
+    54
+}
+
+fn chipReorderCode() u64 {
+    55
+}
+
+fn sshSaveCode() u64 {
+    56
+}
+
+fn bloomSaveCode() u64 {
+    57
+}
+
+fn sshConnectCode() u64 {
+    58
+}
+
+fn sshEditCode() u64 {
+    59
+}
+
+fn sshDeleteCode() u64 {
+    60
+}
+
+fn sshNewCode() u64 {
+    61
+}
+
+fn bloomRunCode() u64 {
+    62
+}
+
+fn bloomEditCode() u64 {
+    63
+}
+
+fn bloomDeleteCode() u64 {
+    64
+}
+
+fn bloomNewCode() u64 {
+    65
+}
+
+fn bloomCloseCode() u64 {
+    66
+}
+
+fn cheatCloseCode() u64 {
+    67
+}
+
+fn cheatInsertCode() u64 {
+    68
+}
+
+fn cheatSearchCode() u64 {
+    69
+}
+
+fn cheatFirstCode() u64 {
+    70
+}
+
+fn dockItemCode() u64 {
+    71
+}
+
+fn searchCallCode() u64 {
+    72
+}
+
+fn agentCallCode() u64 {
+    73
+}
+
+fn intentTickCode() u64 {
+    74
+}
+
+fn saveSessionCode() u64 {
+    75
+}
+
+fn focusChangedCode() u64 {
+    76
+}
+
+fn pasteImageCode() u64 {
+    77
+}
+
+fn dialogCloseCode() u64 {
+    78
+}

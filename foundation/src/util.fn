@@ -1,0 +1,123 @@
+package leafs
+
+import std.text
+import linux
+import texts
+
+fn findLast(value String, part String) i64 {
+    var found i64 = -1
+    var offset u64 = 0
+    const size = text.ByteLen(value)
+    while offset <= size {
+        const rest = texts.Slice(value, offset, size)
+        const at = text.Find(rest, part)
+        match at {
+            Some(position): {
+                found = signedOf(offset + position)
+                offset = offset + position + 1
+            }
+            None: {
+                return found
+            }
+        }
+    }
+    found
+}
+
+fn findFirst(value String, part String) i64 {
+    const at = text.Find(value, part)
+    match at {
+        Some(position): {
+            return signedOf(position)
+        }
+        None: {
+            return -1
+        }
+    }
+}
+
+fn after(value String, offset u64) String {
+    const size = text.ByteLen(value)
+    if offset >= size return ""
+    texts.Slice(value, offset, size)
+}
+
+fn before(value String, offset u64) String {
+    texts.Slice(value, 0, offset)
+}
+
+fn decimal(value i64) String {
+    if value < 0 return "-" + texts.FormatUnsigned(
+        unsignedOf(negative(value)),
+        10
+    )
+    texts.FormatUnsigned(unsignedOf(value), 10)
+}
+
+fn parseNumber(value String, fallback i64) i64 {
+    const trimmed = texts.TrimSpace(value)
+    if text.StartsWith(trimmed, "-") {
+        const parsed = texts.ParseUnsigned(after(trimmed, 1), 10, 62) else {
+            return fallback
+        }
+        return negative(signedOf(parsed))
+    }
+    const parsed = texts.ParseUnsigned(trimmed, 10, 62) else {
+        return fallback
+    }
+    signedOf(parsed)
+}
+
+fn copyTexts(source texts.List) texts.List {
+    var copied = texts.NewList()
+    var index = 0
+    while index < source.Len() {
+        copied.Append(source.At(index))
+        index += 1
+    }
+    copied
+}
+
+fn listOf(first String) texts.List {
+    var made = texts.NewList()
+    made.Append(text.Copy(first))
+    made
+}
+
+fn offset(value i64) u64 {
+    const converted = u64.From(value) else {
+        return 0
+    }
+    converted
+}
+
+fn sendSignal(process i32, number i32) bool {
+    linux.Signal(process, number) else {
+        return false
+    }
+    true
+}
+
+fn signedOf(value u64) i64 {
+    const converted = i64.From(value) else {
+        return 9223372036854775807
+    }
+    converted
+}
+
+fn unsignedOf(value i64) u64 {
+    const converted = u64.From(value) else {
+        return 0
+    }
+    converted
+}
+
+fn negative(value i64) i64 {
+    const zero i64 = 0
+    zero - value
+}
+
+fn negativeGroup(group i32) i32 {
+    const zero i32 = 0
+    zero - group
+}
