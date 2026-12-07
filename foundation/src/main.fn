@@ -696,15 +696,16 @@ fn main(args [String]) i32 {
         }
         None: {}
     }
+    var status = 1
     const found = singularity.AppSettings(schemaId())
     match found {
         Some(settings): {
-            return run(&runtime, application, settings, hostShell, arguments)
+            status = run(&runtime, application, settings, hostShell, arguments)
         }
-        None: {
-            return 1
-        }
+        None: {}
     }
+    singularity.EndApplication($application)
+    status
 }
 
 fn run(

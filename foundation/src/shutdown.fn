@@ -1,6 +1,7 @@
 package leafs
 
 import sit.glib
+import sit.gobject
 
 fn prepareFlower(&a app, flower String) void {
     const cells = a.flowerCells(flower)
@@ -31,5 +32,14 @@ fn shutdown(&a app) void {
         destroyFlower(&a, flower)
     }
     a.quit = true
+    a.copyAction = releaseAction(a.copyAction)
+    a.detachAction = releaseAction(a.detachAction)
     while glib.Iterate(false) {}
+}
+
+fn releaseAction(held *void) *void {
+    if !isNull(held) {
+        gobject.Unref(held)
+    }
+    nullPointer()
 }
