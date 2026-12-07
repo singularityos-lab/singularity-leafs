@@ -47,7 +47,8 @@ fn newLeafIn(
     cell String,
     directory String,
     id String,
-    command texts.List
+    command texts.List,
+    environment texts.List
 ) String {
     var leafId = text.Copy(id)
     if leafId == "" {
@@ -57,6 +58,7 @@ fn newLeafIn(
         id = text.Copy(leafId)
         directory = text.Copy(directory)
         command = copyTexts(command)
+        environment = copyTexts(environment)
         hostShell = a.hostShell
         flower = text.Copy(flower)
         cell = text.Copy(cell)
@@ -183,12 +185,31 @@ fn insertLeafAfter(
     id String,
     command texts.List
 ) void {
+    insertLeafWith(&a, after, directory, id, command, emptyList())
+}
+
+fn insertLeafWith(
+    &a app,
+    after String,
+    directory String,
+    id String,
+    command texts.List,
+    environment texts.List
+) void {
     var target = a.leafFlower(after)
     if target == "" {
         target = text.Copy(a.mainId)
     }
     const cellId = createCell(&a, target)
-    const leafId = newLeafIn(&a, target, cellId, directory, id, command)
+    const leafId = newLeafIn(
+        &a,
+        target,
+        cellId,
+        directory,
+        id,
+        command,
+        environment
+    )
     if leafId == "" {
         dropCell(&a, cellId)
         return
@@ -215,7 +236,15 @@ fn insertTabAfter(
         return
     }
     const target = a.leafFlower(after)
-    const leafId = newLeafIn(&a, target, cellId, directory, id, command)
+    const leafId = newLeafIn(
+        &a,
+        target,
+        cellId,
+        directory,
+        id,
+        command,
+        emptyList()
+    )
     if leafId == "" return
     a.order = insertAfter(a.order, after, leafId)
     addToCell(&a, cellId, leafId, true)
@@ -246,7 +275,15 @@ fn presentFlower(&a app, id String) void {
 fn openFlower(&a app, directory String) void {
     const target = createFlower(&a)
     const cellId = createCell(&a, target)
-    const leafId = newLeafIn(&a, target, cellId, directory, "", emptyList())
+    const leafId = newLeafIn(
+        &a,
+        target,
+        cellId,
+        directory,
+        "",
+        emptyList(),
+        emptyList()
+    )
     if leafId == "" return
     addToCell(&a, cellId, leafId, true)
     insertCellInFlower(&a, target, "", cellId)

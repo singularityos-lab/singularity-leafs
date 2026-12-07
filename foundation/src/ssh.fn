@@ -62,8 +62,10 @@ fn sshCommand(session sshSession) texts.List {
     var command = texts.NewList()
     if session.password != "" {
         command.Append("sshpass")
-        command.Append("-p")
-        command.Append(text.Copy(session.password))
+        command.Append("-e")
+        command.Append("env")
+        command.Append("-u")
+        command.Append("SSHPASS")
     }
     command.Append("ssh")
     if session.keyPath != "" {
@@ -74,6 +76,14 @@ fn sshCommand(session sshSession) texts.List {
     command.Append(decimal(session.port))
     command.Append(session.user + "@" + session.host)
     command
+}
+
+fn sshEnvironment(session sshSession) texts.List {
+    var environment = texts.NewList()
+    if session.password != "" {
+        environment.Append("SSHPASS=" + session.password)
+    }
+    environment
 }
 
 fn sshSubtitle(session sshSession) String {

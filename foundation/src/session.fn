@@ -330,7 +330,15 @@ fn restoreLeaf(&a app, &saved json.Object, flower String, cellId String) void {
     if !singularity.IsFolder(directory) {
         directory = glib.GetHomeDir()
     }
-    const leafId = newLeafIn(&a, flower, cellId, directory, id, emptyList())
+    const leafId = newLeafIn(
+        &a,
+        flower,
+        cellId,
+        directory,
+        id,
+        emptyList(),
+        emptyList()
+    )
     if leafId == "" return
     a.order.Append(text.Copy(leafId))
     addToCell(&a, cellId, leafId, false)

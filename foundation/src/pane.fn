@@ -18,6 +18,7 @@ struct leafSpec {
     id String
     directory String
     command texts.List
+    environment texts.List
     hostShell bool
     flower String
     cell String
@@ -397,7 +398,7 @@ fn attachContextMenu(
     content.AddController(click)
 }
 
-fn shellEnvironment(id String) String {
+fn shellEnvironment(id String, extra texts.List) String {
     const history = historyPath(id)
     if !singularity.FileExists(history) {
         discard singularity.WritePrivateFile(history, "")
@@ -414,6 +415,18 @@ fn shellEnvironment(id String) String {
     const prompt = stateDirectory() + "/prompt.sh"
     discard singularity.WritePrivateFile(prompt, promptScript())
     entries = singularity.SetEnvironment(entries, "LEAFS_PROMPT_FILE", prompt)
+    var index = 0
+    while index < extra.Len() {
+        const entry = extra.At(index)
+        index += 1
+        const equals = findFirst(entry, "=")
+        if equals <= 0 continue
+        entries = singularity.SetEnvironment(
+            entries,
+            before(entry, offset(equals)),
+            after(entry, offset(equals) + 1)
+        )
+    }
     singularity.NulSeparated(entries)
 }
 
@@ -516,7 +529,7 @@ fn newLeaf(
     const created = terminal.New(
         emitter,
         singularity.NulSeparated(leafArguments(spec)),
-        shellEnvironment(spec.id),
+        shellEnvironment(spec.id, spec.environment),
         startDirectory(spec.directory)
     ) else error {
         return .Err(error)

@@ -688,11 +688,8 @@ fn sshSessions(&a app) texts.List {
 }
 
 fn saveSshSessions(&a app) void {
-    discard singularity.SetSettingsStrings(
-        a.settings,
-        "ssh-sessions",
-        a.sshEntries
-    )
+    const stored = storedSshEntries(&a)
+    discard singularity.SetSettingsStrings(a.settings, "ssh-sessions", stored)
     updateDockMenu(&a)
 }
 
@@ -712,6 +709,11 @@ fn loadEntries(&a app) void {
         match parsed {
             Some(found): {
                 a.sshEntries.Append(sshJson(found))
+                if found.password != "" {
+                    migrateSshSecret(&a, found)
+                    continue
+                }
+                readSshSecret(&a, found.id)
             }
             None: {}
         }
@@ -741,7 +743,14 @@ fn connectSsh(&a app, id String) void {
     match found {
         Some(session): {
             const after = a.focusedLeaf()
-            insertLeafAfter(&a, after, "", "", sshCommand(session))
+            insertLeafWith(
+                &a,
+                after,
+                "",
+                "",
+                sshCommand(session),
+                sshEnvironment(session)
+            )
         }
         None: {}
     }
@@ -769,6 +778,7 @@ fn saveSsh(&a app, entry String) void {
             if !replaced {
                 a.sshEntries.Append(sshJson(found))
             }
+            keepSshSecret(found)
             saveSshSessions(&a)
         }
         None: {}
@@ -791,6 +801,7 @@ fn deleteSsh(&a app, id String) void {
         kept.Append(text.Copy(entry))
     }
     a.sshEntries = kept
+    clearSshSecret(id)
     saveSshSessions(&a)
 }
 

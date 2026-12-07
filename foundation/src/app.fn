@@ -36,6 +36,7 @@ struct app {
     startupDirectory String
     cheat cheatState
     sshEntries texts.List
+    sshPlain texts.List
     bloomEntries texts.List
     agent singularity.AppAgent
     runs own collections.Queue<own pendingRun>

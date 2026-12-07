@@ -429,9 +429,7 @@ fn handleWindowMenu(&runtime singularity.Runtime, &a app, code u64) void {
         return
     }
     if code == quitCode() {
-        saveSession(&a)
-        const main = text.Copy(a.mainId)
-        closeWindow(&a, main)
+        shutdown(&a)
         return
     }
     if code == globalMenuCode() {
@@ -456,6 +454,22 @@ fn refreshAccent(&a app) void {
     a.accent.Ref().Set(singularity.ColorValue(a.accentHex))
 }
 
+fn handleSsh(&a app, code u64, item gobject.Object) bool {
+    if code == sshSaveCode() {
+        saveSsh(&a, singularity.ItemText(item))
+        return true
+    }
+    if code == sshSecretCode() {
+        sshSecretRead(&a, singularity.ItemText(item))
+        return true
+    }
+    if code == sshMigratedCode() {
+        sshSecretMigrated(&a, singularity.ItemText(item))
+        return true
+    }
+    false
+}
+
 fn handleText(&a app, code u64, item gobject.Object) bool {
     if code == paneTileDropCode() {
         tileDrop(&a, singularity.ItemText(item))
@@ -469,10 +483,7 @@ fn handleText(&a app, code u64, item gobject.Object) bool {
         pastedImage(&a, singularity.ItemText(item))
         return true
     }
-    if code == sshSaveCode() {
-        saveSsh(&a, singularity.ItemText(item))
-        return true
-    }
+    if handleSsh(&a, code, item) return true
     if code == bloomSaveCode() {
         saveBloom(&a, singularity.ItemText(item))
         return true
@@ -635,6 +646,7 @@ fn newApp(
         startupDirectory = ""
         cheat = newCheatState()
         sshEntries = texts.NewList()
+        sshPlain = texts.NewList()
         bloomEntries = texts.NewList()
         agent = singularity.NewAppAgent(application)
         runs = collections.NewQueue<own pendingRun>()
@@ -742,7 +754,7 @@ fn run(
             }
         }
     }
-    saveSession(&state)
+    shutdown(&state)
     release(search)
     release(agent)
     0

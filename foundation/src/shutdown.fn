@@ -1,0 +1,35 @@
+package leafs
+
+import sit.glib
+
+fn prepareFlower(&a app, flower String) void {
+    const cells = a.flowerCells(flower)
+    var index = 0
+    while index < cells.Len() {
+        const leaves = a.cellLeaves(cells.At(index))
+        var at = 0
+        while at < leaves.Len() {
+            prepareLeaf(&a, leaves.At(at))
+            at += 1
+        }
+        index += 1
+    }
+}
+
+fn shutdown(&a app) void {
+    if a.saveSource != 0 {
+        discard glib.SourceRemove(a.saveSource)
+        a.saveSource = 0
+    }
+    saveSession(&a)
+    const flowers = copyTexts(a.flowerOrder)
+    var index = 0
+    while index < flowers.Len() {
+        const flower = flowers.At(index)
+        index += 1
+        prepareFlower(&a, flower)
+        destroyFlower(&a, flower)
+    }
+    a.quit = true
+    while glib.Iterate(false) {}
+}

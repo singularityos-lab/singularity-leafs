@@ -5,9 +5,10 @@ language 1
 fcs strict
 source src
 dependency singularity 0.1.0 path ../../libsingularity/foundation/singularity
-dependency vt 0.1.0 path ../../../fvt/foundation-vt/vt
-dependency vt.gtk 0.1.0 path ../../../fvt/foundation-vt/gtk
-dependency linux 0.2.7 path ../../../fvt/foundation-linux
+dependency singularity.keychain 0.1.0 path ../../libsingularity/foundation/keychain
+dependency vt 0.1.0 path ../../foundation-vt/vt
+dependency vt.gtk 0.1.0 path ../../foundation-vt/gtk
+dependency linux 0.2.7 path ../../foundation-linux
 dependency sit.glib 0.1.0 path ../../sit/foundation/glib
 dependency sit.gobject 0.1.0 path ../../sit/foundation/gobject
 dependency sit.gio 0.1.0 path ../../sit/foundation/gio
