@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using Gee;
 
 namespace Singularity.Apps {
@@ -72,7 +72,7 @@ namespace Singularity.Apps {
             return tabs.get_current_page () as LeafPane;
         }
 
-        private void on_page_removed (Gtk.Widget child, uint page_num) {
+        private void on_page_removed (Sit.Widget child, uint page_num) {
             if (changing_pages) return;
             var leaf = child as LeafPane;
             if (leaf == null || !leaves.contains (leaf)) return;

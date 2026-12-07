@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using Vte;
 using Singularity;
 using Singularity.Widgets;
@@ -19,9 +19,9 @@ namespace Singularity.Apps {
         public Vte.Terminal terminal;
         private Singularity.Widgets.HoverControls hover_controls;
         public  string      pane_id;
-        public  Gtk.Button  ssh_btn;
-        public  Gtk.Button  bloom_btn;
-        public  Gtk.Button  menu_btn;
+        public  Sit.Button  ssh_btn;
+        public  Sit.Button  bloom_btn;
+        public  Sit.Button  menu_btn;
         public int shell_pid = 0;
         public string? ssh_host = null;
 
@@ -47,9 +47,9 @@ namespace Singularity.Apps {
         private Singularity.Widgets.ContextMenu? _close_menu = null;
 
         private GLib.Settings _settings;
-        private Gtk.DrawingArea _tile_drop_overlay;
-        private Gtk.DrawingArea _pause_overlay;
-        private Gtk.Button _pause_btn;
+        private Sit.DrawingArea _tile_drop_overlay;
+        private Sit.DrawingArea _pause_overlay;
+        private Sit.Button _pause_btn;
         public bool paused { get; private set; default = false; }
 
         private const int PAUSE_BUTTON_SIZE = 72;
@@ -151,13 +151,13 @@ namespace Singularity.Apps {
             grip_btn.add_css_class ("flat");
             grip_btn.set_size_request (28, 28);
             grip_btn.tooltip_text = _("Drag Window");
-            var grip_icon = new Gtk.Image.from_icon_name ("list-drag-handle-symbolic");
+            var grip_icon = new Sit.Image.from_icon_name ("list-drag-handle-symbolic");
             grip_icon.pixel_size = 14;
             grip_btn.set_child (grip_icon);
 
-            var grip_drag = new Gtk.GestureDrag ();
+            var grip_drag = new Sit.GestureDrag ();
             grip_drag.drag_begin.connect ((x, y) => {
-                var win = (Gtk.Window) get_native ();
+                var win = (Sit.Window) get_native ();
                 if (win != null) {
                     var surface = win.get_surface ();
                     if (surface is Gdk.Toplevel) {
@@ -177,19 +177,19 @@ namespace Singularity.Apps {
             tile_drag_btn.add_css_class ("leaf-tile-drag-handle");
             tile_drag_btn.set_size_request (28, 28);
             tile_drag_btn.tooltip_text = _("Move Tile");
-            var tile_drag_icon = new Gtk.Image.from_icon_name (
+            var tile_drag_icon = new Sit.Image.from_icon_name (
                 "leaf-tile-drag-symbolic");
             tile_drag_icon.pixel_size = 14;
             tile_drag_btn.set_child (tile_drag_icon);
 
-            var tile_drag = new Gtk.DragSource ();
+            var tile_drag = new Sit.DragSource ();
             tile_drag.set_actions (Gdk.DragAction.MOVE);
             tile_drag.prepare.connect ((x, y) => {
                 return new Gdk.ContentProvider.for_value (
                     new LeafDragPayload (pane_id));
             });
             tile_drag.drag_begin.connect ((drag) => {
-                var paintable = new Gtk.WidgetPaintable (tile_drag_btn);
+                var paintable = new Sit.WidgetPaintable (tile_drag_btn);
                 tile_drag.set_icon (paintable,
                     tile_drag_btn.get_width () / 2,
                     tile_drag_btn.get_height () / 2);
@@ -255,12 +255,12 @@ namespace Singularity.Apps {
             });
             hover_controls.add_control (close_btn);
 
-            var tile_overlay = new Gtk.Overlay ();
+            var tile_overlay = new Sit.Overlay ();
             tile_overlay.hexpand = true;
             tile_overlay.vexpand = true;
             tile_overlay.set_child (hover_controls);
 
-            _tile_drop_overlay = new Gtk.DrawingArea ();
+            _tile_drop_overlay = new Sit.DrawingArea ();
             _tile_drop_overlay.hexpand = true;
             _tile_drop_overlay.vexpand = true;
             _tile_drop_overlay.can_target = false;
@@ -268,13 +268,13 @@ namespace Singularity.Apps {
             _tile_drop_overlay.set_draw_func (draw_tile_drop_zone);
             tile_overlay.add_overlay (_tile_drop_overlay);
 
-            _pause_overlay = new Gtk.DrawingArea ();
+            _pause_overlay = new Sit.DrawingArea ();
             _pause_overlay.hexpand = true;
             _pause_overlay.vexpand = true;
             _pause_overlay.visible = false;
             _pause_overlay.set_draw_func (draw_pause_button);
             _pause_overlay.set_cursor_from_name ("pointer");
-            var resume_click = new Gtk.GestureClick ();
+            var resume_click = new Sit.GestureClick ();
             resume_click.released.connect ((n, x, y) => {
                 double cx = _pause_overlay.get_width () / 2.0;
                 double cy = _pause_overlay.get_height () / 2.0;
@@ -286,7 +286,7 @@ namespace Singularity.Apps {
             tile_overlay.add_overlay (_pause_overlay);
             append (tile_overlay);
 
-            var tile_target = new Gtk.DropTarget (
+            var tile_target = new Sit.DropTarget (
                 typeof (LeafDragPayload), Gdk.DragAction.MOVE);
             tile_target.motion.connect ((x, y) => {
                 _tile_drop_zone = drop_zone_at (x, y);
@@ -313,7 +313,7 @@ namespace Singularity.Apps {
             return Singularity.TileZone.at (x, y, get_width (), get_height ());
         }
 
-        private void draw_tile_drop_zone (Gtk.DrawingArea area, Cairo.Context cr,
+        private void draw_tile_drop_zone (Sit.DrawingArea area, Cairo.Context cr,
                                            int width, int height) {
             double x = 0;
             double y = 0;
@@ -354,7 +354,7 @@ namespace Singularity.Apps {
             cr.stroke ();
         }
 
-        private void draw_pause_button (Gtk.DrawingArea area, Cairo.Context cr,
+        private void draw_pause_button (Sit.DrawingArea area, Cairo.Context cr,
                                         int width, int height) {
             double r = PAUSE_BUTTON_SIZE / 2.0;
             cr.translate (width / 2.0 - r, height / 2.0 - r);

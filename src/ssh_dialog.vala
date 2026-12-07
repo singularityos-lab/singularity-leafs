@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using Vte;
 using Singularity;
 using Singularity.Widgets;
@@ -18,8 +18,8 @@ namespace Singularity.Apps {
 
         public signal void session_saved (SshSession session);
 
-        public LeafsSshDialog (Gtk.Window parent, SshSession? existing = null) {
-            base ((Gtk.Application)parent.application, true);
+        public LeafsSshDialog (Sit.Window parent, SshSession? existing = null) {
+            base ((Sit.Application)parent.application, true);
             this.set_title (existing != null ? _("Edit SSH Session") : _("New SSH Session"));
             this.transient_for = parent;
 
@@ -58,7 +58,7 @@ namespace Singularity.Apps {
 
             var footer = new Box (Orientation.HORIZONTAL, 12);
             footer.margin_start = 24; footer.margin_end = 24; footer.margin_bottom = 24;
-            footer.halign = Gtk.Align.END;
+            footer.halign = Sit.Align.END;
 
             var cancel_btn = new Button.with_label (_("Cancel"));
             cancel_btn.add_css_class ("flat");

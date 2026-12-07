@@ -3,7 +3,7 @@ using Singularity.Apps;
 private string shape (Singularity.TileNode? node) {
     if (node == null) return "-";
     if (node.tile != null) return node.tile;
-    return "%s(%s,%s)".printf (node.orientation == Gtk.Orientation.HORIZONTAL ? "H" : "V",
+    return "%s(%s,%s)".printf (node.orientation == Sit.Orientation.HORIZONTAL ? "H" : "V",
                                shape (node.start), shape (node.end));
 }
 
@@ -32,10 +32,10 @@ private string saved (Singularity.TileTree tree, string[] cells) {
 }
 
 private void test_orientation () {
-    assert (LeafLayout.first_orientation (800, 600) == Gtk.Orientation.HORIZONTAL);
-    assert (LeafLayout.first_orientation (600, 800) == Gtk.Orientation.VERTICAL);
-    assert (LeafLayout.first_orientation (600, 600) == Gtk.Orientation.HORIZONTAL);
-    assert (LeafLayout.first_orientation (0, 0) == Gtk.Orientation.HORIZONTAL);
+    assert (LeafLayout.first_orientation (800, 600) == Sit.Orientation.HORIZONTAL);
+    assert (LeafLayout.first_orientation (600, 800) == Sit.Orientation.VERTICAL);
+    assert (LeafLayout.first_orientation (600, 600) == Sit.Orientation.HORIZONTAL);
+    assert (LeafLayout.first_orientation (0, 0) == Sit.Orientation.HORIZONTAL);
 }
 
 private void test_rebalanced () {

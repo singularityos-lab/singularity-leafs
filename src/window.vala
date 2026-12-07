@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using Vte;
 using Singularity;
 using Singularity.Widgets;
@@ -11,9 +11,9 @@ namespace Singularity.Apps {
     public class LeafsWindow : Singularity.Widgets.Window {
 
         [GtkChild] public unowned Box leaves_box;
-        public Gtk.Overlay bloom_overlay;
+        public Sit.Overlay bloom_overlay;
 
-        public LeafsWindow (Gtk.Application app) {
+        public LeafsWindow (Sit.Application app) {
             Object (application: app, content_window_controls: true);
 #if DEVEL
             set_title (_("Leafs (Devel)"));
@@ -26,7 +26,7 @@ namespace Singularity.Apps {
                 toolbar.visible = false;
             }
 
-            bloom_overlay = new Gtk.Overlay ();
+            bloom_overlay = new Sit.Overlay ();
             bloom_overlay.set_child (leaves_box);
             set_content (bloom_overlay);
 

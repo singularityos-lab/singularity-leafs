@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using Vte;
 using Singularity;
 using Singularity.Widgets;

@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using Vte;
 using Singularity;
 using GLib;
@@ -57,7 +57,7 @@ namespace Singularity.Apps {
 
     public class Bloom : Object {
 
-        public static void spawn (GLib.Settings settings, Gtk.Overlay overlay,
+        public static void spawn (GLib.Settings settings, Sit.Overlay overlay,
                                   string label, string command, string? cwd, int x, int y) {
             var terminal = new LeafTerminal ();
             terminal.hexpand = true;
@@ -81,7 +81,7 @@ namespace Singularity.Apps {
                 }
             );
 
-            var rclick = new Gtk.GestureClick ();
+            var rclick = new Sit.GestureClick ();
             rclick.button = 3;
             rclick.pressed.connect ((n, px, py) => {
                 var menu = new Singularity.Widgets.ContextMenu (terminal);

@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using Vte;
 using Singularity;
 using Singularity.Widgets;
@@ -130,7 +130,7 @@ namespace Singularity.Apps {
             if (menu_in_window != wanted) menu_in_window = wanted;
         }
 
-        private void show_app_menu (Gtk.Button anchor) {
+        private void show_app_menu (Sit.Button anchor) {
             Singularity.Widgets.AppMenu.popup (this, anchor);
         }
 
@@ -422,7 +422,7 @@ namespace Singularity.Apps {
             return leaves != null ? get_focused_leaf () : null;
         }
 
-        internal Gtk.Window agent_window (LeafPane leaf) {
+        internal Sit.Window agent_window (LeafPane leaf) {
             return window_of (leaf);
         }
 
@@ -513,12 +513,12 @@ namespace Singularity.Apps {
         public async void restore_model (Variant model) throws Error {
         }
 
-        public string window_kind (Gtk.Window w) {
+        public string window_kind (Sit.Window w) {
             if (w == main_window) return "main";
             return (w is LeafsWindow && flowers.contains ((LeafsWindow) w)) ? "flower" : "";
         }
 
-        public Variant save_window (Gtk.Window w) {
+        public Variant save_window (Sit.Window w) {
             var win = (LeafsWindow) w;
             var builder = new Json.Builder ();
             append_window_session (builder, win, win == main_window);
@@ -549,7 +549,7 @@ namespace Singularity.Apps {
             }
         }
 
-        public async Gtk.Window? rebuild_window (string kind, Variant data) throws Error {
+        public async Sit.Window? rebuild_window (string kind, Variant data) throws Error {
             if (kind != "main" && kind != "flower") return null;
             ensure_model ();
             forget_closed_windows ();
@@ -596,7 +596,7 @@ namespace Singularity.Apps {
         }
 
         private void forget_closed_windows () {
-            unowned GLib.List<Gtk.Window> open = get_windows ();
+            unowned GLib.List<Sit.Window> open = get_windows ();
             var closed = new ArrayList<LeafsWindow> ();
             foreach (var win in window_cells.keys)
                 if (open.find (win) == null) closed.add (win);
@@ -634,10 +634,10 @@ namespace Singularity.Apps {
             window_cells[main_window] = new ArrayList<LeafCell> ();
 
             // Keyboard shortcuts
-            var key_ctrl = new Gtk.EventControllerKey ();
-            key_ctrl.set_propagation_phase (Gtk.PropagationPhase.CAPTURE);
+            var key_ctrl = new Sit.EventControllerKey ();
+            key_ctrl.set_propagation_phase (Sit.PropagationPhase.CAPTURE);
             key_ctrl.key_pressed.connect (on_key_pressed);
-            ((Gtk.Widget) main_window).add_controller (key_ctrl);
+            ((Sit.Widget) main_window).add_controller (key_ctrl);
 
             main_window.close_request.connect (() => {
                 save_session ();
@@ -1014,29 +1014,29 @@ namespace Singularity.Apps {
             dlg.present ();
         }
 
-        private void show_bloom_popover (Gtk.Button anchor) {
-            var popover = new Gtk.Popover ();
+        private void show_bloom_popover (Sit.Button anchor) {
+            var popover = new Sit.Popover ();
             popover.set_parent (anchor);
             popover.has_arrow = true;
 
-            var root_box = new Gtk.Box (Gtk.Orientation.VERTICAL, 0);
+            var root_box = new Sit.Box (Sit.Orientation.VERTICAL, 0);
             root_box.set_size_request (290, -1);
 
-            var header = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 0);
+            var header = new Sit.Box (Sit.Orientation.HORIZONTAL, 0);
             header.margin_start  = 14;
             header.margin_end    = 6;
             header.margin_top    = 10;
             header.margin_bottom = 8;
 
-            var title_lbl = new Gtk.Label (_("Blooms"));
+            var title_lbl = new Sit.Label (_("Blooms"));
             title_lbl.add_css_class ("heading");
             title_lbl.hexpand = true;
             title_lbl.xalign  = 0;
 
-            var add_btn = new Gtk.Button.from_icon_name ("list-add-symbolic");
+            var add_btn = new Sit.Button.from_icon_name ("list-add-symbolic");
             add_btn.tooltip_text = _("New Bloom");
             add_btn.add_css_class ("flat");
-            add_btn.valign = Gtk.Align.CENTER;
+            add_btn.valign = Sit.Align.CENTER;
             add_btn.clicked.connect (() => {
                 popover.popdown ();
                 show_bloom_dialog (null);
@@ -1045,59 +1045,59 @@ namespace Singularity.Apps {
             header.append (title_lbl);
             header.append (add_btn);
             root_box.append (header);
-            root_box.append (new Gtk.Separator (Gtk.Orientation.HORIZONTAL));
+            root_box.append (new Sit.Separator (Sit.Orientation.HORIZONTAL));
 
-            var list = new Gtk.ListBox ();
-            list.selection_mode = Gtk.SelectionMode.NONE;
+            var list = new Sit.ListBox ();
+            list.selection_mode = Sit.SelectionMode.NONE;
             list.add_css_class ("boxed-list");
             list.margin_top = 6; list.margin_bottom = 6;
             list.margin_start = 8; list.margin_end = 8;
 
             if (blooms.is_empty) {
-                var empty_row = new Gtk.ListBoxRow ();
+                var empty_row = new Sit.ListBoxRow ();
                 empty_row.activatable = false;
-                var empty_lbl = new Gtk.Label (_("No blooms - click + to add one"));
+                var empty_lbl = new Sit.Label (_("No blooms - click + to add one"));
                 empty_lbl.opacity = 0.5;
                 empty_lbl.margin_top = 14; empty_lbl.margin_bottom = 14;
                 empty_row.set_child (empty_lbl);
                 list.append (empty_row);
             } else {
                 foreach (var d in blooms) {
-                    var row = new Gtk.ListBoxRow ();
-                    var row_box = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 8);
+                    var row = new Sit.ListBoxRow ();
+                    var row_box = new Sit.Box (Sit.Orientation.HORIZONTAL, 8);
                     row_box.margin_start = 8; row_box.margin_end = 4;
                     row_box.margin_top = 6; row_box.margin_bottom = 6;
 
-                    var icon = new Gtk.Image.from_icon_name ("system-run-symbolic");
+                    var icon = new Sit.Image.from_icon_name ("system-run-symbolic");
                     icon.pixel_size = 16;
                     icon.opacity = 0.7;
 
-                    var labels = new Gtk.Box (Gtk.Orientation.VERTICAL, 2);
+                    var labels = new Sit.Box (Sit.Orientation.VERTICAL, 2);
                     labels.hexpand = true;
-                    var name_lbl = new Gtk.Label (d.label);
+                    var name_lbl = new Sit.Label (d.label);
                     name_lbl.xalign = 0;
-                    name_lbl.halign = Gtk.Align.START;
-                    var sub_lbl = new Gtk.Label (d.command);
+                    name_lbl.halign = Sit.Align.START;
+                    var sub_lbl = new Sit.Label (d.command);
                     sub_lbl.xalign = 0;
-                    sub_lbl.halign = Gtk.Align.START;
+                    sub_lbl.halign = Sit.Align.START;
                     sub_lbl.ellipsize = Pango.EllipsizeMode.END;
                     sub_lbl.add_css_class ("caption");
                     sub_lbl.opacity = 0.55;
                     labels.append (name_lbl);
                     labels.append (sub_lbl);
 
-                    var edit_btn = new Gtk.Button.from_icon_name ("view-more-symbolic");
+                    var edit_btn = new Sit.Button.from_icon_name ("view-more-symbolic");
                     edit_btn.add_css_class ("flat");
-                    edit_btn.valign = Gtk.Align.CENTER;
+                    edit_btn.valign = Sit.Align.CENTER;
                     edit_btn.clicked.connect (() => {
                         popover.popdown ();
                         show_bloom_dialog (d);
                     });
 
-                    var del_btn = new Gtk.Button.from_icon_name ("user-trash-symbolic");
+                    var del_btn = new Sit.Button.from_icon_name ("user-trash-symbolic");
                     del_btn.add_css_class ("flat");
                     del_btn.add_css_class ("destructive-action");
-                    del_btn.valign = Gtk.Align.CENTER;
+                    del_btn.valign = Sit.Align.CENTER;
                     del_btn.clicked.connect (() => {
                         blooms.remove (d);
                         save_blooms ();
@@ -1111,7 +1111,7 @@ namespace Singularity.Apps {
                     row.set_child (row_box);
 
                     row.activatable = true;
-                    var gesture = new Gtk.GestureClick ();
+                    var gesture = new Sit.GestureClick ();
                     gesture.released.connect ((n, x, y) => {
                         popover.popdown ();
                         spawn_bloom (d.label, d.command);
@@ -1122,8 +1122,8 @@ namespace Singularity.Apps {
                 }
             }
 
-            var scroll = new Gtk.ScrolledWindow ();
-            scroll.hscrollbar_policy = Gtk.PolicyType.NEVER;
+            var scroll = new Sit.ScrolledWindow ();
+            scroll.hscrollbar_policy = Sit.PolicyType.NEVER;
             scroll.max_content_height = 320;
             scroll.propagate_natural_height = true;
             scroll.set_child (list);
@@ -1240,7 +1240,7 @@ namespace Singularity.Apps {
                 win.leaves_box.remove (cell.tabs);
                 return;
             }
-            var paned = parent as Gtk.Paned;
+            var paned = parent as Sit.Paned;
             if (paned != null) {
                 if (paned.get_start_child () == cell.tabs)
                     paned.set_start_child (null);
@@ -1276,10 +1276,10 @@ namespace Singularity.Apps {
             return tree;
         }
 
-        private Gtk.Widget build_tiled_widget (LeafsWindow win, Singularity.TileNode node, int width, int height) {
+        private Sit.Widget build_tiled_widget (LeafsWindow win, Singularity.TileNode node, int width, int height) {
             if (node.tile != null) {
                 var cell = cell_by_id (win, node.tile);
-                return cell != null ? cell.tabs : new Gtk.Box (Orientation.VERTICAL, 0);
+                return cell != null ? cell.tabs : new Sit.Box (Orientation.VERTICAL, 0);
             }
 
             var start = node.start;
@@ -1287,7 +1287,7 @@ namespace Singularity.Apps {
             if (start == null || end == null)
                 return start != null ? build_tiled_widget (win, start, width, height) : build_tiled_widget (win, end, width, height);
 
-            var paned = new Gtk.Paned (node.orientation);
+            var paned = new Sit.Paned (node.orientation);
             paned.add_css_class ("leaf-paned");
             paned.resize_start_child = true;
             paned.resize_end_child = true;
@@ -1357,9 +1357,9 @@ namespace Singularity.Apps {
         private void install_glass_frame () {
             var display = Gdk.Display.get_default ();
             if (display == null) return;
-            var provider = new Gtk.CssProvider ();
+            var provider = new Sit.CssProvider ();
             provider.load_from_string (".singularity-blur .singularity-app-frame, .singularity-glass .singularity-app-frame, .singularity-blur vte-terminal, .singularity-glass vte-terminal { background-color: transparent; }");
-            Gtk.StyleContext.add_provider_for_display (display, provider, Gtk.STYLE_PROVIDER_PRIORITY_USER + 2);
+            Sit.StyleContext.add_provider_for_display (display, provider, Sit.STYLE_PROVIDER_PRIORITY_USER + 2);
         }
 
         private int chrome_dark = -1;
@@ -1368,7 +1368,7 @@ namespace Singularity.Apps {
             bool dark = host_shell_mode || terminal_is_dark ();
             if (chrome_dark == (dark ? 1 : 0)) return;
             chrome_dark = dark ? 1 : 0;
-            var gs = Gtk.Settings.get_default ();
+            var gs = Sit.Settings.get_default ();
             if (gs.gtk_application_prefer_dark_theme != dark) gs.gtk_application_prefer_dark_theme = dark;
             Singularity.Style.StyleManager.get_default ().apply_color_scheme (dark);
         }
@@ -1595,7 +1595,7 @@ namespace Singularity.Apps {
             insert_leaf_after (get_focused_leaf (), null, null, cmd);
         }
 
-        private void show_ssh_dialog (SshSession? existing, Gtk.Widget? anchor = null) {
+        private void show_ssh_dialog (SshSession? existing, Sit.Widget? anchor = null) {
             var dlg = new LeafsSshDialog (main_window, existing);
             dlg.session_saved.connect ((s) => {
                 bool found = false;
@@ -1612,30 +1612,30 @@ namespace Singularity.Apps {
             dlg.present ();
         }
 
-        private void show_ssh_popover (Gtk.Button anchor) {
-            var popover = new Gtk.Popover ();
+        private void show_ssh_popover (Sit.Button anchor) {
+            var popover = new Sit.Popover ();
             popover.set_parent (anchor);
             popover.has_arrow = true;
 
-            var root_box = new Gtk.Box (Gtk.Orientation.VERTICAL, 0);
+            var root_box = new Sit.Box (Sit.Orientation.VERTICAL, 0);
             root_box.set_size_request (290, -1);
 
             // Header row: title + add button
-            var header = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 0);
+            var header = new Sit.Box (Sit.Orientation.HORIZONTAL, 0);
             header.margin_start  = 14;
             header.margin_end    = 6;
             header.margin_top    = 10;
             header.margin_bottom = 8;
 
-            var title_lbl = new Gtk.Label (_("SSH Sessions"));
+            var title_lbl = new Sit.Label (_("SSH Sessions"));
             title_lbl.add_css_class ("heading");
             title_lbl.hexpand = true;
             title_lbl.xalign  = 0;
 
-            var add_btn = new Gtk.Button.from_icon_name ("list-add-symbolic");
+            var add_btn = new Sit.Button.from_icon_name ("list-add-symbolic");
             add_btn.tooltip_text = _("New SSH Session");
             add_btn.add_css_class ("flat");
-            add_btn.valign = Gtk.Align.CENTER;
+            add_btn.valign = Sit.Align.CENTER;
             add_btn.clicked.connect (() => {
                 popover.popdown ();
                 show_ssh_dialog (null);
@@ -1644,59 +1644,59 @@ namespace Singularity.Apps {
             header.append (title_lbl);
             header.append (add_btn);
             root_box.append (header);
-            root_box.append (new Gtk.Separator (Gtk.Orientation.HORIZONTAL));
+            root_box.append (new Sit.Separator (Sit.Orientation.HORIZONTAL));
 
             // Session list
-            var list = new Gtk.ListBox ();
-            list.selection_mode = Gtk.SelectionMode.NONE;
+            var list = new Sit.ListBox ();
+            list.selection_mode = Sit.SelectionMode.NONE;
             list.add_css_class ("boxed-list");
             list.margin_top = 6; list.margin_bottom = 6;
             list.margin_start = 8; list.margin_end = 8;
 
             if (ssh_sessions.is_empty) {
-                var empty_row = new Gtk.ListBoxRow ();
+                var empty_row = new Sit.ListBoxRow ();
                 empty_row.activatable = false;
-                var empty_lbl = new Gtk.Label (_("No sessions - click + to add one"));
+                var empty_lbl = new Sit.Label (_("No sessions - click + to add one"));
                 empty_lbl.opacity = 0.5;
                 empty_lbl.margin_top = 14; empty_lbl.margin_bottom = 14;
                 empty_row.set_child (empty_lbl);
                 list.append (empty_row);
             } else {
                 foreach (var s in ssh_sessions) {
-                    var row = new Gtk.ListBoxRow ();
-                    var row_box = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 8);
+                    var row = new Sit.ListBoxRow ();
+                    var row_box = new Sit.Box (Sit.Orientation.HORIZONTAL, 8);
                     row_box.margin_start = 8; row_box.margin_end = 4;
                     row_box.margin_top = 6; row_box.margin_bottom = 6;
 
-                    var icon = new Gtk.Image.from_icon_name ("network-server-symbolic");
+                    var icon = new Sit.Image.from_icon_name ("network-server-symbolic");
                     icon.pixel_size = 16;
                     icon.opacity = 0.7;
 
-                    var labels = new Gtk.Box (Gtk.Orientation.VERTICAL, 2);
+                    var labels = new Sit.Box (Sit.Orientation.VERTICAL, 2);
                     labels.hexpand = true;
-                    var name_lbl = new Gtk.Label (s.name);
+                    var name_lbl = new Sit.Label (s.name);
                     name_lbl.xalign = 0;
-                    name_lbl.halign = Gtk.Align.START;
-                    var sub_lbl = new Gtk.Label ("%s@%s:%d".printf (s.user, s.host, s.port));
+                    name_lbl.halign = Sit.Align.START;
+                    var sub_lbl = new Sit.Label ("%s@%s:%d".printf (s.user, s.host, s.port));
                     sub_lbl.xalign = 0;
-                    sub_lbl.halign = Gtk.Align.START;
+                    sub_lbl.halign = Sit.Align.START;
                     sub_lbl.add_css_class ("caption");
                     sub_lbl.opacity = 0.55;
                     labels.append (name_lbl);
                     labels.append (sub_lbl);
 
-                    var edit_btn = new Gtk.Button.from_icon_name ("document-edit-symbolic");
+                    var edit_btn = new Sit.Button.from_icon_name ("document-edit-symbolic");
                     edit_btn.add_css_class ("flat");
-                    edit_btn.valign = Gtk.Align.CENTER;
+                    edit_btn.valign = Sit.Align.CENTER;
                     edit_btn.clicked.connect (() => {
                         popover.popdown ();
                         show_ssh_dialog (s);
                     });
 
-                    var del_btn = new Gtk.Button.from_icon_name ("user-trash-symbolic");
+                    var del_btn = new Sit.Button.from_icon_name ("user-trash-symbolic");
                     del_btn.add_css_class ("flat");
                     del_btn.add_css_class ("destructive-action");
-                    del_btn.valign = Gtk.Align.CENTER;
+                    del_btn.valign = Sit.Align.CENTER;
                     del_btn.clicked.connect (() => {
                         ssh_sessions.remove (s);
                         save_ssh_sessions ();
@@ -1710,7 +1710,7 @@ namespace Singularity.Apps {
                     row.set_child (row_box);
 
                     row.activatable = true;
-                    var gesture = new Gtk.GestureClick ();
+                    var gesture = new Sit.GestureClick ();
                     gesture.released.connect ((n, x, y) => {
                         popover.popdown ();
                         connect_ssh (s);
@@ -1721,8 +1721,8 @@ namespace Singularity.Apps {
                 }
             }
 
-            var scroll = new Gtk.ScrolledWindow ();
-            scroll.hscrollbar_policy = Gtk.PolicyType.NEVER;
+            var scroll = new Sit.ScrolledWindow ();
+            scroll.hscrollbar_policy = Sit.PolicyType.NEVER;
             scroll.max_content_height = 320;
             scroll.propagate_natural_height = true;
             scroll.set_child (list);
@@ -1733,11 +1733,11 @@ namespace Singularity.Apps {
         }
 
         private void setup_styles () {
-            var provider = new Gtk.CssProvider ();
+            var provider = new Sit.CssProvider ();
             provider.load_from_data (LEAFS_CSS.data);
-            Gtk.StyleContext.add_provider_for_display (
+            Sit.StyleContext.add_provider_for_display (
                 Gdk.Display.get_default (), provider,
-                Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION);
+                Sit.STYLE_PROVIDER_PRIORITY_APPLICATION);
         }
 
         private const string LEAFS_CSS = """

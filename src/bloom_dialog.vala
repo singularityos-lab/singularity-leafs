@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using Singularity;
 using Singularity.Widgets;
 using GLib;
@@ -11,8 +11,8 @@ namespace Singularity.Apps {
 
         public signal void bloom_saved (BloomDef def, BloomDef? replacing);
 
-        public LeafsBloomDialog (Gtk.Window parent, BloomDef? existing = null) {
-            base ((Gtk.Application) parent.application, true);
+        public LeafsBloomDialog (Sit.Window parent, BloomDef? existing = null) {
+            base ((Sit.Application) parent.application, true);
             this.set_title (existing != null ? _("Edit Bloom") : _("New Bloom"));
             this.transient_for = parent;
             set_default_size (420, -1);
@@ -33,7 +33,7 @@ namespace Singularity.Apps {
 
             var footer = new Box (Orientation.HORIZONTAL, 12);
             footer.margin_start = 24; footer.margin_end = 24; footer.margin_bottom = 24;
-            footer.halign = Gtk.Align.END;
+            footer.halign = Sit.Align.END;
 
             var cancel_btn = new Button.with_label (_("Cancel"));
             cancel_btn.add_css_class ("flat");

@@ -2,8 +2,8 @@ namespace Singularity.Apps {
 
     public class LeafLayout : Object {
 
-        public static Gtk.Orientation first_orientation (int width, int height) {
-            return height > width ? Gtk.Orientation.VERTICAL : Gtk.Orientation.HORIZONTAL;
+        public static Sit.Orientation first_orientation (int width, int height) {
+            return height > width ? Sit.Orientation.VERTICAL : Sit.Orientation.HORIZONTAL;
         }
 
         public static Singularity.TileTree? rebalanced (string[] cells, int width, int height) {
@@ -37,7 +37,7 @@ namespace Singularity.Apps {
                 builder.add_int_value (index_of (cells, node.tile));
             } else {
                 builder.set_member_name ("orientation");
-                builder.add_string_value (node.orientation == Gtk.Orientation.HORIZONTAL
+                builder.add_string_value (node.orientation == Sit.Orientation.HORIZONTAL
                     ? "horizontal"
                     : "vertical");
                 builder.set_member_name ("start");
@@ -84,7 +84,7 @@ namespace Singularity.Apps {
             var end = read_node (saved.get_object_member ("end"), cells);
             if (start == null || end == null) return null;
             var node = new Singularity.TileNode.split (
-                orientation == "horizontal" ? Gtk.Orientation.HORIZONTAL : Gtk.Orientation.VERTICAL,
+                orientation == "horizontal" ? Sit.Orientation.HORIZONTAL : Sit.Orientation.VERTICAL,
                 start, end);
             node.ratio = position_ratio (node);
             return node;

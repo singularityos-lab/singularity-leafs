@@ -9,7 +9,7 @@ subdir('po')
 
 gnome = import('gnome')
 
-gtk_dep            = dependency('gtk4')
+gtk_dep            = dependency('sit-1')
 gee_dep            = dependency('gee-0.8')
 vte_dep            = dependency('vte-2.91-gtk4')
 json_dep           = dependency('json-glib-1.0')
