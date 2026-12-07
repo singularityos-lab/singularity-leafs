@@ -69,7 +69,10 @@ fn buildTiled(
 ) gtk.Widget {
     if tree.IsTile(node) {
         const pointer = cellRootPointer(&cells, tree.Tile(node))
-        if isNull(pointer) return gtk.WidgetFrom(gtk.NewBox(.Vertical, 0).Pointer(), false)
+        if isNull(pointer) {
+            const filler = gtk.NewBox(.Vertical, 0)
+            return gtk.WidgetFrom(filler.Pointer(), false)
+        }
         return gtk.WidgetFrom(pointer, false)
     }
     const horizontal = tree.Horizontal(node)
@@ -96,12 +99,16 @@ fn buildTiled(
         }
         paned.SetPosition(first)
         if horizontal {
-            paned.SetStartChild(buildTiled(&cells, tree, tree.First(node), first, height))
-            paned.SetEndChild(buildTiled(&cells, tree, tree.Second(node), second, height))
+            const left = tree.First(node)
+            const right = tree.Second(node)
+            paned.SetStartChild(buildTiled(&cells, tree, left, first, height))
+            paned.SetEndChild(buildTiled(&cells, tree, right, second, height))
             return gtk.WidgetFrom(paned.Pointer(), false)
         }
-        paned.SetStartChild(buildTiled(&cells, tree, tree.First(node), width, first))
-        paned.SetEndChild(buildTiled(&cells, tree, tree.Second(node), width, second))
+        const top = tree.First(node)
+        const bottom = tree.Second(node)
+        paned.SetStartChild(buildTiled(&cells, tree, top, width, first))
+        paned.SetEndChild(buildTiled(&cells, tree, bottom, width, second))
         return gtk.WidgetFrom(paned.Pointer(), false)
     }
     paned.SetStartChild(buildTiled(&cells, tree, tree.First(node), 0, 0))
@@ -112,7 +119,8 @@ fn buildTiled(
 
 fn writeLayout(tree singularity.TileTree, node i32, cells texts.List) String {
     if tree.IsTile(node) {
-        return "{\"cell\":" + decimal(i64.From(cells.Find(tree.Tile(node)))) + "}"
+        const index = i64.From(cells.Find(tree.Tile(node)))
+        return "{\"cell\":" + decimal(index) + "}"
     }
     var orientation = "vertical"
     if tree.Horizontal(node) {

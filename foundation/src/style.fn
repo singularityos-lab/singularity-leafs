@@ -11,6 +11,12 @@ fn leafsCss() String {
         ".leafs-cheat-list row {\n" +
         "border-radius: 10px;\n" +
         "}\n" +
+        ".leafs-cheat-list row.leafs-cheat-header,\n" +
+        ".leafs-cheat-list row.leafs-cheat-header:hover {\n" +
+        "padding: 0;\n" +
+        "min-height: 0;\n" +
+        "background: none;\n" +
+        "}\n" +
         ".leafs-cheat-code {\n" +
         "font-family: monospace;\n" +
         "}\n" +

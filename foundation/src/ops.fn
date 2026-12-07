@@ -37,10 +37,13 @@ fn look(&a app) terminalLook {
             None: fallbackTheme(accent, dark)
         }
     }
-    makeLook(family, size, a.settings.GetInt("scrollback-lines"), theme, backgroundAlpha())
+    const lines = a.settings.GetInt("scrollback-lines")
+    makeLook(family, size, lines, theme, backgroundAlpha())
 }
 
-fn newLeafIn(&a app, flower String,
+fn newLeafIn(
+    &a app,
+    flower String,
     cell String,
     directory String,
     id String,
@@ -173,7 +176,9 @@ fn removeCellFromFlower(&a app, flower String, cellId String) void {
     dropCell(&a, cellId)
 }
 
-fn insertLeafAfter(&a app, after String,
+fn insertLeafAfter(
+    &a app,
+    after String,
     directory String,
     id String,
     command texts.List
@@ -197,7 +202,9 @@ fn insertLeafAfter(&a app, after String,
     a.focusLeaf(leafId)
 }
 
-fn insertTabAfter(&a app, after String,
+fn insertTabAfter(
+    &a app,
+    after String,
     directory String,
     id String,
     command texts.List
@@ -282,7 +289,12 @@ fn showLeaf(&a app, id String) void {
     }
 }
 
-fn dropTile(&a app, source String, target String, zone singularity.TileZone) void {
+fn dropTile(
+    &a app,
+    source String,
+    target String,
+    zone singularity.TileZone
+) void {
     if source == target return
     const sourceFlower = a.leafFlower(source)
     const targetFlower = a.leafFlower(target)
@@ -301,6 +313,22 @@ fn dropTile(&a app, source String, target String, zone singularity.TileZone) voi
     if removeFromCell(&a, sourceCell, source) {
         removeCellFromFlower(&a, sourceFlower, sourceCell)
     }
+    reorderNear(&a, source, target, zone)
+    placeDropped(&a, source, targetFlower, targetCell, zone, center)
+    rebuild(&a, sourceFlower)
+    if sourceFlower != targetFlower {
+        rebuild(&a, targetFlower)
+    }
+    queueSave(&a)
+    a.focusLeaf(source)
+}
+
+fn reorderNear(
+    &a app,
+    source String,
+    target String,
+    zone singularity.TileZone
+) void {
     a.order = a.order.Without(source)
     const index = a.order.Find(target)
     var position = a.order.Len()
@@ -311,22 +339,25 @@ fn dropTile(&a app, source String, target String, zone singularity.TileZone) voi
         }
     }
     a.order = a.order.WithAt(position, text.Copy(source))
+}
+
+fn placeDropped(
+    &a app,
+    source String,
+    flower String,
+    targetCell String,
+    zone singularity.TileZone,
+    center bool
+) void {
     if center {
-        a.setLeafPlace(source, targetFlower, targetCell)
+        a.setLeafPlace(source, flower, targetCell)
         addToCell(&a, targetCell, source, true)
+        return
     }
-    if !center {
-        const moved = createCell(&a, targetFlower)
-        a.setLeafPlace(source, targetFlower, moved)
-        addToCell(&a, moved, source, true)
-        placeCell(&a, targetFlower, targetCell, moved, zone)
-    }
-    rebuild(&a, sourceFlower)
-    if sourceFlower != targetFlower {
-        rebuild(&a, targetFlower)
-    }
-    queueSave(&a)
-    a.focusLeaf(source)
+    const moved = createCell(&a, flower)
+    a.setLeafPlace(source, flower, moved)
+    addToCell(&a, moved, source, true)
+    placeCell(&a, flower, targetCell, moved, zone)
 }
 
 fn ensureLayout(&a app, flower String) void {
@@ -341,7 +372,9 @@ fn ensureLayout(&a app, flower String) void {
     }
 }
 
-fn placeCell(&a app, flower String,
+fn placeCell(
+    &a app,
+    flower String,
     target String,
     inserted String,
     zone singularity.TileZone

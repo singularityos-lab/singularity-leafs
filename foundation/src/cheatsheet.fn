@@ -464,8 +464,10 @@ fn shortcutWidget(keys String, description String) gtk.ListBoxRow {
     row
 }
 
+
 fn headerRow(child gtk.Box) gtk.ListBoxRow {
     const row = gtk.NewListBoxRow()
+    row.AddCssClass("leafs-cheat-header")
     row.SetActivatable(false)
     row.SetSelectable(false)
     row.SetCanFocus(false)
@@ -569,14 +571,11 @@ fn cheatContent(&state cheatState, emitter singularity.Emitter) gtk.Box {
     const field = singularity.NewSearchEntry("Search commands and shortcuts")
     const entry = gtk.SearchEntryFrom(field.Entry.Pointer(), false)
     state.search = entry.Pointer()
+    const typed = entry.Pointer()
     discard entry.ConnectSearchChanged(
-        fn() void capture(entry, emitter) {
-            emitter.EmitWith(
-                cheatSearchCode(),
-                singularity.NewTextItem(
-                    gtk.EditableFrom(entry.Pointer(), false).GetText()
-                )
-            )
+        fn() void capture(typed, emitter) {
+            const query = gtk.EditableFrom(typed, false).GetText()
+            emitter.EmitWith(cheatSearchCode(), singularity.NewTextItem(query))
         }
     )
     discard entry.ConnectActivate(

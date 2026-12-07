@@ -4,17 +4,17 @@ target linux
 foreign c leafs-native 0.1.0 path native abi c/v1 sha256:2af6c0ea4c539fca98c89898df4e53345e931be8dde4f97f94cf4c43b6c1c9f3
 package linux 0.2.7 sha256:148d0cd3b4b07b802fe93955e55e4fa3f1d8aa95d7cb7535a49e71759a92d84c path ../../../fvt/foundation-linux
 package reals 0.1.4 sha256:ff4baa3e7e3e3c7e963f0d016fac9bfda77aea7fbc4105cd24ccb1773ed8786c registry foundation
-package singularity 0.1.0 sha256:b4755c734b04a7c4e4898d590adb2469652f56c55400b4319e4a61d915e78551 path ../../libsingularity/foundation/singularity
+package singularity 0.1.0 sha256:08fa82223a0843e526e249222531c6a3bcb9a770abc64c7e8a1138d73b365e26 path ../../libsingularity/foundation/singularity
 package singularity.style 0.1.0 sha256:94a9509b5515b98a4dbdcab73d542e2f713aa2022d3e924a61ce1508f84edf24 path ../../libsingularity/src
 package sit.gdk 0.1.0 sha256:b65324c2fdae4eed8ed803c8f4ff310482b29439a51daff4cb530b5c1a1f60c1 path ../../sit/foundation/gdk
 package sit.gio 0.1.0 sha256:1f0c7fa5c51aed449ad5da57cbdb890cc8566ea7dffd008b7ef0197f9c7296b4 path ../../sit/foundation/gio
 package sit.glib 0.1.0 sha256:257073d28b9dd509398a4609bc5bc8c0ce0dcf44d43cbb90f8497b23ad63f663 path ../../sit/foundation/glib
 package sit.gobject 0.1.0 sha256:211b01fa60857dcb1879db6ccf3b48e5dfda4851608c5a8f41152aa58a0c2606 path ../../sit/foundation/gobject
-package sit.gtk 0.1.0 sha256:9c45070f0223da19c9214d15f980a1dd2d2dff55bd39ffc3612d29da78bf59b2 path ../../sit/foundation/gtk
+package sit.gtk 0.1.0 sha256:6ba64254546cdf6b499803e7c2d41a277cfe6bb2599ab5cc63806d11dcc5bd85 path ../../sit/foundation/gtk
 package sit.pango 0.1.0 sha256:ba20a4a8ad7ec63d94256e135d32ef7b5698bbf471ad3dc04fe473b525327815 path ../../sit/foundation/pango
 package texts 0.1.13 sha256:ab79182f14549ba1a68f6a2b6538d8a146d5d1ae2da0faaadceecc5fdee9231f registry foundation
 package vt 0.1.0 sha256:af2ca204435e9d914e1d60dad6bcee4f39e0dfce6cc7c556c18f615a4d719286 path ../../../fvt/foundation-vt/vt
-package vt.gtk 0.1.0 sha256:6370b3fdaa8bf8016e762f0d84a63515919930cef4fcbbde71a4b5e7ec093b61 path ../../../fvt/foundation-vt/gtk
+package vt.gtk 0.1.0 sha256:a91af29a8900073b122934a4e3c4978b458bdccd75391b3caf471a113092ff14 path ../../../fvt/foundation-vt/gtk
 edge leafs linux
 edge leafs reals
 edge leafs singularity

@@ -324,7 +324,7 @@ fn restoreCell(&a app, &saved json.Object, flower String) void {
 fn restoreLeaf(&a app, &saved json.Object, flower String, cellId String) void {
     var directory = takeText(&saved, "cwd", glib.GetHomeDir())
     var id = takeText(&saved, "id", "")
-    if id == "" {
+    if id == "" || a.order.Contains(id) {
         id = glib.UuidStringRandom()
     }
     if !singularity.IsFolder(directory) {
