@@ -23,6 +23,7 @@ namespace Singularity.Apps {
         public  Sit.Button  bloom_btn;
         public  Sit.Button  menu_btn;
         public int shell_pid = 0;
+        private HostShellGate? host_gate = null;
         public string? ssh_host = null;
 
         private string _state_dir;
@@ -105,18 +106,21 @@ namespace Singularity.Apps {
             if (moved != null) show_moved_context (moved);
             else show_previous_context ();
 
-            terminal.spawn_async (
-                Vte.PtyFlags.DEFAULT,
-                cwd ?? GLib.Environment.get_home_dir (),
-                argv,
-                envv,
-                (GLib.SpawnFlags) 0,
-                null, -1, null,
-                (t, pid, err) => {
-                    if (err != null) warning ("LeafPane spawn: %s", err.message);
-                    else shell_pid = (int) pid;
-                }
-            );
+            string start_dir = cwd ?? GLib.Environment.get_home_dir ();
+            if (spawn_cmd == null && host_shell_mode && HostShellGate.needed ()) {
+                host_gate = new HostShellGate (terminal);
+                host_gate.accepted.connect (() => {
+                    host_gate = null;
+                    start_child (start_dir, argv, envv);
+                });
+                host_gate.refused.connect (() => {
+                    host_gate = null;
+                    if (!_closing) close_requested (this);
+                });
+                host_gate.run ();
+            } else {
+                start_child (start_dir, argv, envv);
+            }
 
             // When the shell exits (e.g. the `exit` command), close this pane
             // instead of leaving a dead terminal hanging.
@@ -860,6 +864,21 @@ esac
         public void redraw_terminals () {
             terminal.queue_resize ();
             terminal.queue_draw ();
+        }
+
+        private void start_child (string directory, string[] argv, string[] envv) {
+            terminal.spawn_async (
+                Vte.PtyFlags.DEFAULT,
+                directory,
+                argv,
+                envv,
+                (GLib.SpawnFlags) 0,
+                null, -1, null,
+                (t, pid, err) => {
+                    if (err != null) warning ("LeafPane spawn: %s", err.message);
+                    else shell_pid = (int) pid;
+                }
+            );
         }
     }
 

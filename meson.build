@@ -83,6 +83,12 @@ leaf_layout_test = executable('leaf-layout-test',
 )
 test('leaf-layout', leaf_layout_test)
 
+host_shell_test = executable('host-shell-test',
+  ['tests/host_shell_test.vala', 'src/host_shell.vala'],
+  dependencies: [dependency('glib-2.0'), dependency('gobject-2.0'), gtk_dep, vte_dep],
+)
+test('host-shell', host_shell_test)
+
 install_data('data/cheatsheet/NOTICE',
   install_dir: get_option('datadir') / 'doc' / 'singularity-leafs'
 )
