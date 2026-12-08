@@ -1,26 +1,14 @@
 package leafs
 
-import std.bytes
-import std.text
 import sit.glib
 import sinty
 
 extern c fn embeddedData(which i32) *const u8 as leafs_embedded_data
 
-extern c fn textLength(value *const u8) usize as strlen
-
 fn embedded(which i32) String {
     // SAFETY: the data are static NUL-terminated strings.
     unsafe {
-        const raw = embeddedData(which)
-        const length = u64.From(textLength(raw))
-        const copied = bytes.CopyFromRaw(raw, length) else {
-            return ""
-        }
-        const decoded = copied.Text() else {
-            return ""
-        }
-        return text.Copy(decoded)
+        return glib.TextFromPointer(embeddedData(which))
     }
 }
 

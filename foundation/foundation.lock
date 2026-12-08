@@ -7,7 +7,7 @@ package reals 0.1.4 sha256:ff4baa3e7e3e3c7e963f0d016fac9bfda77aea7fbc4105cd24ccb
 package sinty 0.1.0 sha256:d360d7402bf7edb2f804359d6d62ffb29e0b6e974ae6db785cb726ce47e8b1d0 path ../../libsinty/sinty
 package sinty.collections 0.1.0 sha256:e9d1f5f2e8aeee53a55646d54a36ef42c305cd54f1645762b1bcedd810f45954 path ../../libsinty/collections
 package sinty.keychain 0.1.0 sha256:f00be67d797c8af3702e70288c75301976e7578b9e0812637fae0ca5ac11ca22 path ../../libsinty/keychain
-package sinty.style 0.1.0 sha256:53d462981a4c5da553b98750c4bef57beb266f6ef176cb5a92ad137e75874901 path ../../libsingularity/src
+package sinty.style 0.1.0 sha256:cf8e9ab49567300ec6b5b475575daf28bf1ab38d2174ba77b14efe0f5ff017a9 path ../../libsingularity/src
 package sit.cairo 0.1.0 sha256:d8c60cbee85a23fcc3a8f419e9dd2fd1b3e63d9f8c450ff89f0b462e664eb6c6 path ../../sit/foundation/cairo
 package sit.gdk 0.1.0 sha256:51d922fba298817aef79d9e59e2e4ff52770d4b6a30a4357a07886fa22acd40f path ../../sit/foundation/gdk
 package sit.gio 0.1.0 sha256:9bea01ffe2dd8983a1e47b2aca0d99aec47b2b16477bd5045ecf0d125c32d470 path ../../sit/foundation/gio
