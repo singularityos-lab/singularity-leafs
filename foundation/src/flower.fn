@@ -5,16 +5,16 @@ import reals
 import sit.glib
 import sit.gtk
 import texts
-import singularity
+import sinty
 
 // Holds one window of Leafs: the main one or a flower.
 struct flower {
     id String
-    window singularity.ContentWindow
+    window sinty.ContentWindow
     box gtk.Box
     overlay gtk.Overlay
     cells texts.List
-    layout singularity.TileTree
+    layout sinty.TileTree
     hasLayout bool
     main bool
 
@@ -22,7 +22,7 @@ struct flower {
     fn EnsureLayout(&self) bool {
         if self.hasLayout return true
         if self.cells.Len() == 0 return false
-        self.layout = singularity.BalancedTileTree(
+        self.layout = sinty.BalancedTileTree(
             self.cells,
             firstHorizontal(self.box.GetWidth(), self.box.GetHeight())
         )
@@ -33,7 +33,7 @@ struct flower {
     // Forgets the layout, so the next one is balanced again.
     fn ForgetLayout(&self) void {
         self.hasLayout = false
-        self.layout = singularity.NewTileTree()
+        self.layout = sinty.NewTileTree()
     }
 
     // Takes a cell out of the layout.
@@ -50,11 +50,11 @@ struct flower {
         &self,
         target String,
         inserted String,
-        zone singularity.TileZone
+        zone sinty.TileZone
     ) void {
         discard self.EnsureLayout()
         if !self.hasLayout || self.layout.IsEmpty() {
-            self.layout = singularity.NewTileTree()
+            self.layout = sinty.NewTileTree()
             self.layout.Add(inserted)
             self.hasLayout = true
             return
@@ -63,9 +63,9 @@ struct flower {
             self.layout.Split(target, inserted, zone) {
             return
         }
-        self.layout = singularity.BalancedTileTree(
+        self.layout = sinty.BalancedTileTree(
             self.cells,
-            singularity.TileZoneHorizontal(zone)
+            sinty.TileZoneHorizontal(zone)
         )
     }
 }
@@ -75,12 +75,12 @@ fn firstHorizontal(width i32, height i32) bool {
 }
 
 fn newFlower(
-    application singularity.Application,
-    emitter singularity.Emitter,
+    application sinty.Application,
+    emitter sinty.Emitter,
     main bool,
     title String
 ) own flower {
-    const made = singularity.NewContentWindow(
+    const made = sinty.NewContentWindow(
         application,
         title,
         600,
@@ -90,7 +90,7 @@ fn newFlower(
     )
     const id = glib.UuidStringRandom()
     made.Window.SetName(id)
-    singularity.AddWindowControls(made.Window)
+    sinty.AddWindowControls(made.Window)
     const box = gtk.NewBox(.Horizontal, 0)
     box.SetHexpand(true)
     box.SetVexpand(true)
@@ -105,7 +105,7 @@ fn newFlower(
         box = box
         overlay = overlay
         cells = texts.NewList()
-        layout = singularity.NewTileTree()
+        layout = sinty.NewTileTree()
         hasLayout = false
         main = main
     }

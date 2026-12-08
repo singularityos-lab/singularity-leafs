@@ -5,7 +5,7 @@ import reals
 import sit.glib
 import sit.gtk
 import texts
-import singularity
+import sinty
 
 struct sshSession {
     id String
@@ -93,7 +93,7 @@ fn sshSubtitle(session sshSession) String {
 fn sshDialog(
     parent gtk.Window,
     existing Option<sshSession>,
-    emitter singularity.Emitter
+    emitter sinty.Emitter
 ) void {
     var session = sshSession {
         id = ""
@@ -114,17 +114,17 @@ fn sshDialog(
         }
         None: {}
     }
-    const dialog = singularity.NewAppDialog(parent, title, 420, true)
-    const group = singularity.NewPreferencesGroup("")
+    const dialog = sinty.NewAppDialog(parent, title, 420, true)
+    const group = sinty.NewPreferencesGroup("")
     group.Root.SetMarginStart(12)
     group.Root.SetMarginEnd(12)
     group.Root.SetMarginTop(12)
     group.Root.SetMarginBottom(12)
-    const nameRow = singularity.NewEntryRow("Name", session.name)
+    const nameRow = sinty.NewEntryRow("Name", session.name)
     group.AddRow(nameRow.Row)
-    const hostRow = singularity.NewEntryRow("Host / IP", session.host)
+    const hostRow = sinty.NewEntryRow("Host / IP", session.host)
     group.AddRow(hostRow.Row)
-    const portRow = singularity.NewSpinRow(
+    const portRow = sinty.NewSpinRow(
         "Port",
         "Default is 22",
         1.0,
@@ -133,11 +133,11 @@ fn sshDialog(
         reals.Of(session.port)
     )
     group.AddRow(portRow.Row)
-    const userRow = singularity.NewEntryRow("Username", session.user)
+    const userRow = sinty.NewEntryRow("Username", session.user)
     group.AddRow(userRow.Row)
-    const passwordRow = singularity.NewPasswordRow("Password", session.password)
+    const passwordRow = sinty.NewPasswordRow("Password", session.password)
     group.AddRow(passwordRow.Row)
-    const keyRow = singularity.NewEntryRow("SSH Key Path", session.keyPath)
+    const keyRow = sinty.NewEntryRow("SSH Key Path", session.keyPath)
     group.AddRow(keyRow.Row)
     dialog.Content.Append(group.Root)
     const fields = sshFields {
@@ -159,7 +159,7 @@ fn sshDialog(
                 Some(found): {
                     emitter.EmitWith(
                         sshSaveCode(),
-                        singularity.NewTextItem(sshJson(found))
+                        sinty.NewTextItem(sshJson(found))
                     )
                     gtk.WindowFrom(window, false).Destroy()
                 }
@@ -243,7 +243,7 @@ fn configWords(line String) texts.List {
 
 fn readSshConfig(path String, &hosts texts.List, depth i32) void {
     if depth > 3 return
-    const lines = texts.Split(singularity.ReadTextFile(path), 10)
+    const lines = texts.Split(sinty.ReadTextFile(path), 10)
     var index = 0
     while index < lines.Len() {
         const line = texts.TrimSpace(lines.At(index))
@@ -298,13 +298,13 @@ fn expandInclude(pattern String) texts.List {
         return listOf(path)
     }
     var result = texts.NewList()
-    const names = singularity.FolderNames(folder).Sorted()
+    const names = sinty.FolderNames(folder).Sorted()
     var index = 0
     while index < names.Len() {
         const name = names.At(index)
         index += 1
         if name == "." || name == ".." continue
-        if singularity.GlobMatch(glob, name) {
+        if sinty.GlobMatch(glob, name) {
             result.Append(folder + "/" + name)
         }
     }

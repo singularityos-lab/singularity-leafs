@@ -4,7 +4,7 @@ import std.text
 import sit.glib
 import sit.gtk
 import texts
-import singularity
+import sinty
 
 // Holds one tile of a window: tabs of leaves, with chips to switch
 // between them when there are more than one.
@@ -13,7 +13,7 @@ struct cell {
     flower String
     root gtk.Box
     stack gtk.Stack
-    chips singularity.ChipBar
+    chips sinty.ChipBar
     leaves texts.List
 
     // Adds a leaf after the others.
@@ -78,7 +78,7 @@ struct cell {
     }
 }
 
-fn newCell(flower String, emitter singularity.Emitter) own cell {
+fn newCell(flower String, emitter sinty.Emitter) own cell {
     const root = gtk.NewBox(.Vertical, 0)
     root.SetHexpand(true)
     root.SetVexpand(true)
@@ -88,7 +88,7 @@ fn newCell(flower String, emitter singularity.Emitter) own cell {
     stack.SetHexpand(true)
     stack.SetVexpand(true)
     root.Append(stack)
-    const chips = singularity.NewChipBar(
+    const chips = sinty.NewChipBar(
         emitter,
         chipActivateCode(),
         chipCloseCode(),

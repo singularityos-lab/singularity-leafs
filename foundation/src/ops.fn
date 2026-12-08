@@ -4,7 +4,7 @@ import std.text
 import sit.glib
 import sit.gtk
 import texts
-import singularity
+import sinty
 
 fn insertAfter(list texts.List, after String, value String) texts.List {
     const index = list.Find(after)
@@ -29,9 +29,9 @@ fn look(&a app) terminalLook {
     }
     const dark = a.hostShell || a.dark
     const accent = text.Copy(a.accentHex)
-    var theme = singularity.AutoTerminalTheme(accent, dark)
+    var theme = sinty.AutoTerminalTheme(accent, dark)
     if scheme != "auto" {
-        const found = singularity.TerminalThemeById(scheme, accent, dark)
+        const found = sinty.TerminalThemeById(scheme, accent, dark)
         theme = match found {
             Some(chosen): chosen
             None: fallbackTheme(accent, dark)
@@ -330,7 +330,7 @@ fn dropTile(
     &a app,
     source String,
     target String,
-    zone singularity.TileZone
+    zone sinty.TileZone
 ) void {
     if source == target return
     const sourceFlower = a.leafFlower(source)
@@ -339,7 +339,7 @@ fn dropTile(
     if sourceFlower != targetFlower && a.leavesIn(sourceFlower) <= 1 return
     const sourceCell = a.leafCell(source)
     const targetCell = a.leafCell(target)
-    const center = singularity.TileZoneCenter(zone)
+    const center = sinty.TileZoneCenter(zone)
     if sourceCell == targetCell && center {
         showLeaf(&a, source)
         a.focusLeaf(source)
@@ -364,14 +364,14 @@ fn reorderNear(
     &a app,
     source String,
     target String,
-    zone singularity.TileZone
+    zone sinty.TileZone
 ) void {
     a.order = a.order.Without(source)
     const index = a.order.Find(target)
     var position = a.order.Len()
     if index >= 0 {
         position = index
-        if !singularity.TileZoneBefore(zone) {
+        if !sinty.TileZoneBefore(zone) {
             position = index + 1
         }
     }
@@ -383,7 +383,7 @@ fn placeDropped(
     source String,
     flower String,
     targetCell String,
-    zone singularity.TileZone,
+    zone sinty.TileZone,
     center bool
 ) void {
     if center {
@@ -414,14 +414,14 @@ fn placeCell(
     flower String,
     target String,
     inserted String,
-    zone singularity.TileZone
+    zone sinty.TileZone
 ) void {
     const found = a.takeFlower(flower)
     match found {
         Some(item): {
             var held = $item
             var index = held.cells.Find(target)
-            if !singularity.TileZoneBefore(zone) {
+            if !sinty.TileZoneBefore(zone) {
                 index += 1
             }
             if index < 0 {
@@ -444,7 +444,7 @@ fn rebuild(&a app, flower String) void {
         Some(item): {
             var held = $item
             detachCells(&a, held.cells, held.box)
-            singularity.ClearBox(held.box)
+            sinty.ClearBox(held.box)
             if held.cells.Len() == 0 {
                 held.ForgetLayout()
                 a.putFlower($held)
@@ -478,20 +478,20 @@ fn detachCells(&a app, cells texts.List, box gtk.Box) void {
     }
 }
 
-fn fallbackTheme(accent String, dark bool) singularity.TerminalTheme {
-    const found = singularity.TerminalThemeById("onedark", accent, dark)
+fn fallbackTheme(accent String, dark bool) sinty.TerminalTheme {
+    const found = sinty.TerminalThemeById("onedark", accent, dark)
     match found {
         Some(theme): {
             return theme
         }
         None: {
-            return singularity.AutoTerminalTheme(accent, dark)
+            return sinty.AutoTerminalTheme(accent, dark)
         }
     }
 }
 
 fn backgroundAlpha() f64 {
-    const effect = singularity.BackgroundEffect()
+    const effect = sinty.BackgroundEffect()
     if effect == "liquid" return 0.62
     if effect == "glass" return 0.72
     if effect == "blur" return 0.78
@@ -502,22 +502,22 @@ fn makeLook(
     family String,
     size i32,
     scrollback i32,
-    theme singularity.TerminalTheme,
+    theme sinty.TerminalTheme,
     alpha f64
 ) terminalLook {
     var palette [16]u32 = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
     var index = 0
     while index < 16 && index < theme.Palette.Len() {
         palette[unsignedIndex(index)] =
-            singularity.ColorValue(theme.Palette.At(index))
+            sinty.ColorValue(theme.Palette.At(index))
         index += 1
     }
     const lines = scrollbackLines(scrollback)
     terminalLook {
         font = family + " " + decimal(i64.From(size))
         scrollback = lines
-        foreground = singularity.ColorValue(theme.Foreground)
-        background = singularity.ColorValue(theme.Background)
+        foreground = sinty.ColorValue(theme.Foreground)
+        background = sinty.ColorValue(theme.Background)
         palette = palette
         alpha = alpha
     }

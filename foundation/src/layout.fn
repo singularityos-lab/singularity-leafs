@@ -6,7 +6,7 @@ import reals
 import sit.glib
 import sit.gtk
 import texts
-import singularity
+import sinty
 
 fn cellRootPointer(&cells collections.Queue<own cell>, id String) *void {
     var found = nullPointer()
@@ -35,7 +35,7 @@ fn nullPointer() *void {
     }
 }
 
-fn positionRatio(tree singularity.TileTree, node i32) f64 {
+fn positionRatio(tree sinty.TileTree, node i32) f64 {
     const total = tree.Count(node)
     if total <= 0 return 0.5
     const first = tree.Count(tree.First(node))
@@ -62,7 +62,7 @@ fn applyRatioLater(paned gtk.Paned, horizontal bool, ratio f64) void {
 
 fn buildTiled(
     &cells collections.Queue<own cell>,
-    tree singularity.TileTree,
+    tree sinty.TileTree,
     node i32,
     width i32,
     height i32
@@ -117,7 +117,7 @@ fn buildTiled(
     gtk.WidgetFrom(paned.Pointer(), false)
 }
 
-fn writeLayout(tree singularity.TileTree, node i32, cells texts.List) String {
+fn writeLayout(tree sinty.TileTree, node i32, cells texts.List) String {
     if tree.IsTile(node) {
         const index = i64.From(cells.Find(tree.Tile(node)))
         return "{\"cell\":" + decimal(index) + "}"

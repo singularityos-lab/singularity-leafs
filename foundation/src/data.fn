@@ -3,7 +3,7 @@ package leafs
 import std.bytes
 import std.text
 import sit.glib
-import singularity
+import sinty
 
 extern c fn embeddedData(which i32) *const u8 as leafs_embedded_data
 
@@ -25,20 +25,27 @@ fn embedded(which i32) String {
 }
 
 fn bundledCheatsheet() String {
-    embedded(0)
+    const installed = sinty.FindData("singularity-leafs/commands.md")
+    if installed == "" return embedded(0)
+    sinty.ReadTextFile(installed)
+}
+
+fn tileIconName() String {
+    "icons/hicolor/scalable/actions/leaf-tile-drag-symbolic.svg"
 }
 
 fn installTileIcon() void {
+    if sinty.FindData(tileIconName()) != "" return
     var base = glib.GetUserRuntimeDir()
     if base == "" {
         base = glib.GetTmpDir()
     }
     const root = base + "/leafs-icons"
     const folder = root + "/hicolor/scalable/actions"
-    discard singularity.MakePrivateFolder(folder)
+    discard sinty.MakePrivateFolder(folder)
     const path = folder + "/leaf-tile-drag-symbolic.svg"
-    if singularity.ReadTextFile(path) != embedded(1) {
-        discard singularity.WritePrivateFile(path, embedded(1))
+    if sinty.ReadTextFile(path) != embedded(1) {
+        discard sinty.WritePrivateFile(path, embedded(1))
     }
-    singularity.AddIconSearchPath(root)
+    sinty.AddIconSearchPath(root)
 }

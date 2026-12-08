@@ -5,7 +5,7 @@ import std.text
 import sit.glib
 import texts
 import vt
-import singularity
+import sinty
 
 struct pendingRun {
     call *void
@@ -17,7 +17,7 @@ struct pendingRun {
     finished bool
 }
 
-fn installIntents(&agent singularity.AppAgent) void {
+fn installIntents(&agent sinty.AppAgent) void {
     agent.AddIntent(
         "leafs_list",
         "The terminals open in Leafs: their folder, title, what runs in " +
@@ -78,7 +78,7 @@ fn installIntents(&agent singularity.AppAgent) void {
 
 fn processName(process i32) String {
     texts.TrimSpace(
-        singularity.ReadTextFile(
+        sinty.ReadTextFile(
             "/proc/" + decimal(i64.From(process)) + "/comm"
         )
     )
@@ -265,7 +265,7 @@ fn presentLeafWindow(&a app, id String) void {
     presentFlower(&a, flower)
 }
 
-fn handleAgent(&a app, call singularity.AgentCall) void {
+fn handleAgent(&a app, call sinty.AgentCall) void {
     if !a.agent.Admit(call) return
     if call.Method == "ListIntents" {
         a.agent.ReplyList(call)
@@ -276,15 +276,15 @@ fn handleAgent(&a app, call singularity.AgentCall) void {
         return
     }
     if call.Method != "Invoke" {
-        singularity.FailUnknownIntent(call)
+        sinty.FailUnknownIntent(call)
         return
     }
     if a.agent.HandleBuiltin(call) return
     handleIntent(&a, call)
 }
 
-fn handleIntent(&a app, call singularity.AgentCall) void {
-    var arguments = singularity.AgentArguments(call)
+fn handleIntent(&a app, call sinty.AgentCall) void {
+    var arguments = sinty.AgentArguments(call)
     if call.Intent == "leafs_list" {
         intentList(&a, call)
         return
@@ -294,13 +294,13 @@ fn handleIntent(&a app, call singularity.AgentCall) void {
         return
     }
     if a.order.Len() == 0 {
-        singularity.FailIntent(call, .NotFound, "no terminal is open")
+        sinty.FailIntent(call, .NotFound, "no terminal is open")
         return
     }
-    const wanted = singularity.AgentText(&arguments, "terminal")
+    const wanted = sinty.AgentText(&arguments, "terminal")
     const id = findIntentLeaf(&a, wanted)
     if id == "" {
-        singularity.FailIntent(
+        sinty.FailIntent(
             call,
             .NotFound,
             "no terminal " + wanted + "; see leafs_list"
@@ -312,7 +312,7 @@ fn handleIntent(&a app, call singularity.AgentCall) void {
 
 fn intentOnLeaf(
     &a app,
-    call singularity.AgentCall,
+    call sinty.AgentCall,
     &arguments json.Object,
     id String
 ) void {
@@ -336,10 +336,10 @@ fn intentOnLeaf(
         intentClose(&a, call, id)
         return
     }
-    singularity.FailUnknownIntent(call)
+    sinty.FailUnknownIntent(call)
 }
 
-fn intentList(&a app, call singularity.AgentCall) void {
+fn intentList(&a app, call sinty.AgentCall) void {
     var entries = texts.NewList()
     var index = 0
     while index < a.order.Len() {
@@ -347,7 +347,7 @@ fn intentList(&a app, call singularity.AgentCall) void {
         index += 1
         entries.Append(leafEntryJson(&a, id, index))
     }
-    singularity.ReplyIntent(
+    sinty.ReplyIntent(
         call,
         "{\"terminals\":[" + texts.Join(entries, ",") + "]}"
     )
@@ -355,13 +355,13 @@ fn intentList(&a app, call singularity.AgentCall) void {
 
 fn intentRead(
     &a app,
-    call singularity.AgentCall,
+    call sinty.AgentCall,
     &arguments json.Object,
     id String
 ) void {
-    const lines = singularity.AgentNumber(&arguments, "lines", 60, 1, 1000)
+    const lines = sinty.AgentNumber(&arguments, "lines", 60, 1, 1000)
     const facts = factsOf(&a, id)
-    singularity.ReplyIntent(
+    sinty.ReplyIntent(
         call,
         "{\"terminal\":" + jsonText(id) + ",\"folder\":" +
         jsonText(facts.folder) + ",\"text_untrusted\":" +
@@ -369,10 +369,10 @@ fn intentRead(
     )
 }
 
-fn intentInterrupt(&a app, call singularity.AgentCall, id String) void {
+fn intentInterrupt(&a app, call sinty.AgentCall, id String) void {
     const facts = factsOf(&a, id)
     if !facts.busy {
-        singularity.FailIntent(
+        sinty.FailIntent(
             call,
             .NotFound,
             "nothing is running in this terminal"
@@ -381,7 +381,7 @@ fn intentInterrupt(&a app, call singularity.AgentCall, id String) void {
     }
     const what = processName(facts.foreground)
     writeToLeaf(&a, id, texts.FromCode(3))
-    singularity.ReplyIntent(
+    sinty.ReplyIntent(
         call,
         "{\"terminal\":" + jsonText(id) + ",\"interrupted\":" +
         jsonText(what) + "}"
@@ -390,17 +390,17 @@ fn intentInterrupt(&a app, call singularity.AgentCall, id String) void {
 
 fn intentType(
     &a app,
-    call singularity.AgentCall,
+    call sinty.AgentCall,
     &arguments json.Object,
     id String
 ) void {
-    const typed = singularity.AgentText(&arguments, "text")
+    const typed = sinty.AgentText(&arguments, "text")
     if typed == "" {
-        singularity.FailIntent(call, .InvalidArgument, "give the text to type")
+        sinty.FailIntent(call, .InvalidArgument, "give the text to type")
         return
     }
     if text.Contains(typed, "\n") || text.Contains(typed, "\r") {
-        singularity.FailIntent(
+        sinty.FailIntent(
             call,
             .InvalidArgument,
             "the text cannot contain a line break; it would run"
@@ -410,7 +410,7 @@ fn intentType(
     writeToLeaf(&a, id, typed)
     presentLeafWindow(&a, id)
     a.focusLeaf(id)
-    singularity.ReplyIntent(
+    sinty.ReplyIntent(
         call,
         "{\"terminal\":" + jsonText(id) + ",\"typed\":" + jsonText(typed) +
         ",\"ran\":false,\"undo\":\"the person clears the line with " +
@@ -420,15 +420,15 @@ fn intentType(
 
 fn intentRun(
     &a app,
-    call singularity.AgentCall,
+    call sinty.AgentCall,
     &arguments json.Object,
     id String
 ) void {
     const command = texts.TrimSpace(
-        singularity.AgentText(&arguments, "command")
+        sinty.AgentText(&arguments, "command")
     )
     if command == "" {
-        singularity.FailIntent(
+        sinty.FailIntent(
             call,
             .InvalidArgument,
             "give the command to run"
@@ -436,7 +436,7 @@ fn intentRun(
         return
     }
     if text.Contains(command, "\n") || text.Contains(command, "\r") {
-        singularity.FailIntent(
+        sinty.FailIntent(
             call,
             .InvalidArgument,
             "give one command line; join several with && or ;"
@@ -445,7 +445,7 @@ fn intentRun(
     }
     const facts = factsOf(&a, id)
     if facts.paused {
-        singularity.FailIntent(
+        sinty.FailIntent(
             call,
             .Busy,
             "this terminal is paused; the person resumes it first"
@@ -453,7 +453,7 @@ fn intentRun(
         return
     }
     if facts.busy {
-        singularity.FailIntent(
+        sinty.FailIntent(
             call,
             .Busy,
             processName(facts.foreground) + " is still running in this " +
@@ -461,13 +461,13 @@ fn intentRun(
         )
         return
     }
-    const wait = singularity.AgentNumber(&arguments, "wait", 15, 0, 120)
-    const lines = singularity.AgentNumber(&arguments, "lines", 60, 1, 400)
+    const wait = sinty.AgentNumber(&arguments, "wait", 15, 0, 120)
+    const lines = sinty.AgentNumber(&arguments, "lines", 60, 1, 400)
     presentLeafWindow(&a, id)
     writeToLeaf(&a, id, command + "\r")
     a.runs.Enqueue(
         own pendingRun {
-        call = singularity.KeepAgentCall(call)
+        call = sinty.KeepAgentCall(call)
         leafId = text.Copy(id)
         command = text.Copy(command)
         row = facts.row
@@ -508,8 +508,8 @@ fn intentTick(&a app) void {
                 }
                 const facts = factsOf(&a, run.leafId)
                 if !facts.found {
-                    singularity.FailIntent(
-                        singularity.ResumeAgentCall(run.call),
+                    sinty.FailIntent(
+                        sinty.ResumeAgentCall(run.call),
                         .Failed,
                         "the terminal was closed"
                     )
@@ -549,19 +549,19 @@ fn finishRun(&a app, run pendingRun, finished bool) void {
         result = result + ",\"next\":\"read more later with leafs_read, " +
             "or stop it with leafs_interrupt\""
     }
-    singularity.ReplyIntent(singularity.ResumeAgentCall(run.call), result + "}")
+    sinty.ReplyIntent(sinty.ResumeAgentCall(run.call), result + "}")
 }
 
-fn intentOpen(&a app, call singularity.AgentCall, &arguments json.Object) void {
-    var folder = texts.TrimSpace(singularity.AgentText(&arguments, "folder"))
+fn intentOpen(&a app, call sinty.AgentCall, &arguments json.Object) void {
+    var folder = texts.TrimSpace(sinty.AgentText(&arguments, "folder"))
     if text.StartsWith(folder, "~") {
         folder = glib.GetHomeDir() + after(folder, 1)
     }
-    if folder != "" && !singularity.IsFolder(folder) {
-        singularity.FailIntent(call, .NotFound, folder + " is not a folder")
+    if folder != "" && !sinty.IsFolder(folder) {
+        sinty.FailIntent(call, .NotFound, folder + " is not a folder")
         return
     }
-    const tab = singularity.AgentBool(&arguments, "tab")
+    const tab = sinty.AgentBool(&arguments, "tab")
     const before = copyTexts(a.order)
     const after = focusedLeafOf(&a)
     if tab {
@@ -579,21 +579,21 @@ fn intentOpen(&a app, call singularity.AgentCall, &arguments json.Object) void {
         index += 1
     }
     if opened == "" {
-        singularity.FailIntent(call, .Failed, "the terminal did not open")
+        sinty.FailIntent(call, .Failed, "the terminal did not open")
         return
     }
     presentLeafWindow(&a, opened)
     const number = a.order.Find(opened) + 1
-    singularity.ReplyIntent(
+    sinty.ReplyIntent(
         call,
         "{\"opened\":" + leafEntryJson(&a, opened, number) + ",\"undo\":" +
         jsonText("leafs_close with terminal " + opened) + "}"
     )
 }
 
-fn intentClose(&a app, call singularity.AgentCall, id String) void {
+fn intentClose(&a app, call sinty.AgentCall, id String) void {
     if a.order.Len() == 1 {
-        singularity.FailIntent(
+        sinty.FailIntent(
             call,
             .Busy,
             "this is the last terminal; closing it closes Leafs"
@@ -607,12 +607,12 @@ fn intentClose(&a app, call singularity.AgentCall, id String) void {
     }
     closeLeaf(&a, id)
     if a.order.Contains(id) {
-        singularity.FailIntent(call, .Failed, "the terminal is still open")
+        sinty.FailIntent(call, .Failed, "the terminal is still open")
         return
     }
     var result = "{\"closed\":" + jsonText(id)
     if was != "" {
         result = result + ",\"stopped\":" + jsonText(was)
     }
-    singularity.ReplyIntent(call, result + "}")
+    sinty.ReplyIntent(call, result + "}")
 }

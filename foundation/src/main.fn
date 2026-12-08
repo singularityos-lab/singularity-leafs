@@ -8,7 +8,7 @@ import sit.gobject
 import sit.gtk
 import texts
 import vt.gtk as terminal
-import singularity
+import sinty
 
 fn applicationId() String {
     "dev.sinty.leafs"
@@ -32,7 +32,7 @@ fn execCommand(arguments texts.List) texts.List {
             index += 1
         }
         if rest.Len() == 1 && text.Contains(rest.At(0), " ") {
-            const parsed = singularity.ShellSplit(rest.At(0))
+            const parsed = sinty.ShellSplit(rest.At(0))
             if parsed.Len() > 0 return parsed
         }
         return rest
@@ -141,7 +141,7 @@ fn addAppActions(&a app) void {
 }
 
 fn section(entries texts.List) gio.Menu {
-    singularity.MenuSection(entries)
+    sinty.MenuSection(entries)
 }
 
 fn pairs(first String, second String) texts.List {
@@ -214,7 +214,7 @@ fn syncMenuInWindow(&a app) void {
 }
 
 fn leafOfItem(item gobject.Object) String {
-    singularity.WidgetName(item)
+    sinty.WidgetName(item)
 }
 
 fn handlePane(&a app, code u64, id String) bool {
@@ -243,7 +243,7 @@ fn handlePane(&a app, code u64, id String) bool {
 
 fn handleWindowCommand(&a app, code u64, id String) bool {
     if code == paneSettingsCode() {
-        discard singularity.OpenAppSettings(schemaId())
+        discard sinty.OpenAppSettings(schemaId())
         return true
     }
     if code == paneCloseAllCode() {
@@ -299,7 +299,7 @@ fn handleButtons(&a app, code u64, item gobject.Object) bool {
         return true
     }
     if code == paneMenuCode() {
-        discard singularity.PopupAppMenu(
+        discard sinty.PopupAppMenu(
             a.application,
             gtk.WidgetFrom(item.Pointer(), false)
         )
@@ -402,10 +402,10 @@ fn handleEdit(&a app, code u64, focused String) bool {
     false
 }
 
-fn handleMenu(runtime singularity.Runtime, &a app, code u64) void {
+fn handleMenu(runtime sinty.Runtime, &a app, code u64) void {
     if handleNew(&a, code) return
     if code == openSettingsCode() {
-        discard singularity.OpenAppSettings(schemaId())
+        discard sinty.OpenAppSettings(schemaId())
         return
     }
     if code == zoomInCode() {
@@ -423,7 +423,7 @@ fn handleMenu(runtime singularity.Runtime, &a app, code u64) void {
     handleWindowMenu(runtime, &a, code)
 }
 
-fn handleWindowMenu(runtime singularity.Runtime, &a app, code u64) void {
+fn handleWindowMenu(runtime sinty.Runtime, &a app, code u64) void {
     if code == cheatsheetCode() {
         toggleCheatsheet(&a)
         return
@@ -451,20 +451,20 @@ fn refreshAccent(&a app) void {
     if a.hostShell {
         a.accentHex = hostShellAccent()
     }
-    a.accent.Ref().Set(singularity.ColorValue(a.accentHex))
+    a.accent.Ref().Set(sinty.ColorValue(a.accentHex))
 }
 
 fn handleSsh(&a app, code u64, item gobject.Object) bool {
     if code == sshSaveCode() {
-        saveSsh(&a, singularity.ItemText(item))
+        saveSsh(&a, sinty.ItemText(item))
         return true
     }
     if code == sshSecretCode() {
-        sshSecretRead(&a, singularity.ItemText(item))
+        sshSecretRead(&a, sinty.ItemText(item))
         return true
     }
     if code == sshMigratedCode() {
-        sshSecretMigrated(&a, singularity.ItemText(item))
+        sshSecretMigrated(&a, sinty.ItemText(item))
         return true
     }
     false
@@ -472,28 +472,28 @@ fn handleSsh(&a app, code u64, item gobject.Object) bool {
 
 fn handleText(&a app, code u64, item gobject.Object) bool {
     if code == paneTileDropCode() {
-        tileDrop(&a, singularity.ItemText(item))
+        tileDrop(&a, sinty.ItemText(item))
         return true
     }
     if code == paneContextCode() {
-        contextMenu(&a, singularity.ItemText(item))
+        contextMenu(&a, sinty.ItemText(item))
         return true
     }
     if code == pasteImageCode() {
-        pastedImage(&a, singularity.ItemText(item))
+        pastedImage(&a, sinty.ItemText(item))
         return true
     }
     if handleSsh(&a, code, item) return true
     if code == bloomSaveCode() {
-        saveBloom(&a, singularity.ItemText(item))
+        saveBloom(&a, sinty.ItemText(item))
         return true
     }
     if code == cheatSearchCode() {
-        cheatSearch(&a, singularity.ItemText(item))
+        cheatSearch(&a, sinty.ItemText(item))
         return true
     }
     if code == dockItemCode() {
-        dockItem(&a, singularity.ItemText(item))
+        dockItem(&a, sinty.ItemText(item))
         return true
     }
     false
@@ -501,15 +501,15 @@ fn handleText(&a app, code u64, item gobject.Object) bool {
 
 fn handleChips(&a app, code u64, item gobject.Object) bool {
     if code == chipActivateCode() {
-        showLeafIn(&a, singularity.ChipId(item))
+        showLeafIn(&a, sinty.ChipId(item))
         return true
     }
     if code == chipCloseCode() {
-        closeLeaf(&a, singularity.ChipId(item))
+        closeLeaf(&a, sinty.ChipId(item))
         return true
     }
     if code == chipReorderCode() {
-        reorderCellOf(&a, singularity.ChipId(item))
+        reorderCellOf(&a, sinty.ChipId(item))
         return true
     }
     false
@@ -521,15 +521,15 @@ fn handleItem(&a app, code u64, item gobject.Object) void {
         return
     }
     if code == commandLineCode() {
-        commandLine(&a, singularity.CommandLineArguments(item))
+        commandLine(&a, sinty.CommandLineArguments(item))
         return
     }
     if code == searchCallCode() {
-        handleSearch(&a, singularity.SearchCallOf(item))
+        handleSearch(&a, sinty.SearchCallOf(item))
         return
     }
     if code == agentCallCode() {
-        handleAgent(&a, singularity.AgentCallOf(item))
+        handleAgent(&a, sinty.AgentCallOf(item))
         return
     }
     if code == bloomCloseCode() {
@@ -553,7 +553,7 @@ fn handleWidgetItem(&a app, code u64, item gobject.Object) void {
     handleLists(&a, code, name)
 }
 
-fn handlePlain(runtime singularity.Runtime, &a app, code u64) void {
+fn handlePlain(runtime sinty.Runtime, &a app, code u64) void {
     if code == activateCode() {
         activate(&a)
         return
@@ -587,7 +587,7 @@ fn handlePlain(runtime singularity.Runtime, &a app, code u64) void {
 }
 
 fn handle(
-    runtime singularity.Runtime,
+    runtime sinty.Runtime,
     &a app,
     code u64,
     item Option<gobject.Object>
@@ -609,8 +609,8 @@ fn handle(
 }
 
 fn newApp(
-    runtime singularity.Runtime,
-    application singularity.Application,
+    runtime sinty.Runtime,
+    application sinty.Application,
     settings gio.Settings,
     hostShell bool
 ) own app {
@@ -621,7 +621,7 @@ fn newApp(
     }
     own app {
         emitter = emitter
-        application = singularity.ApplicationHandle(application)
+        application = sinty.ApplicationHandle(application)
         settings = gio.SettingsFrom(settings.Pointer(), false)
         hostShell = hostShell
         leaves = collections.NewQueue<own leaf>()
@@ -638,7 +638,7 @@ fn newApp(
         copyAction = nullPointer()
         detachAction = nullPointer()
         menuInWindow = false
-        globalMenu = singularity.WatchGlobalMenu(emitter, globalMenuCode())
+        globalMenu = sinty.WatchGlobalMenu(emitter, globalMenuCode())
         chromeDark = -1
         dark = runtime.AppDark()
         accentHex = accentHex
@@ -648,24 +648,24 @@ fn newApp(
         sshEntries = texts.NewList()
         sshPlain = texts.NewList()
         bloomEntries = texts.NewList()
-        agent = singularity.NewAppAgent(application)
+        agent = sinty.NewAppAgent(application)
         runs = collections.NewQueue<own pendingRun>()
         quit = false
     }
 }
 
-fn watchLook(settings gio.Settings, emitter singularity.Emitter) void {
+fn watchLook(settings gio.Settings, emitter sinty.Emitter) void {
     const keys = texts.Split("font-family font-size scrollback-lines", 32)
     var index = 0
     while index < keys.Len() {
-        discard singularity.WatchSetting(
+        discard sinty.WatchSetting(
             settings,
             keys.At(index),
             emitter.Handler(fontChangedCode())
         )
         index += 1
     }
-    discard singularity.WatchSetting(
+    discard sinty.WatchSetting(
         settings,
         "color-scheme",
         emitter.Handler(schemeChangedCode())
@@ -680,23 +680,23 @@ fn main(args [String]) i32 {
         at += 1
     }
     const hostShell = arguments.Contains("--host-shell")
-    const runtime = singularity.Start(applicationId(), "Leafs")
+    const runtime = sinty.Start(applicationId(), "Leafs")
     const emitter = runtime.Emitter()
-    const application = singularity.NewApplication(
+    const application = sinty.NewApplication(
         applicationId(),
         emitter,
         !hostShell,
         activateCode(),
         commandLineCode()
     )
-    return singularity.RunApplication(
+    return sinty.RunApplication(
         $application,
         arguments,
-        fn(application singularity.Application) i32 capture(
+        fn(application sinty.Application) i32 capture(
             $runtime,
             hostShell
         ) {
-            const found = singularity.AppSettings(schemaId())
+            const found = sinty.AppSettings(schemaId())
             match found {
                 Some(settings): {
                     return run(runtime, application, settings, hostShell)
@@ -711,13 +711,13 @@ fn main(args [String]) i32 {
 }
 
 fn run(
-    runtime singularity.Runtime,
-    application singularity.Application,
+    runtime sinty.Runtime,
+    application sinty.Application,
     settings gio.Settings,
     hostShell bool
 ) i32 {
     const emitter = runtime.Emitter()
-    singularity.LoadCssUnderTheme(leafsCss())
+    sinty.LoadCssUnderTheme(leafsCss())
     installTileIcon()
     var state = newApp(runtime, application, settings, hostShell)
     refreshAccent(&state)
@@ -728,12 +728,12 @@ fn run(
     installIntents(&state.agent)
     loadEntries(&state)
     updateDockMenu(&state)
-    const search = singularity.ExportSearchProvider(
+    const search = sinty.ExportSearchProvider(
         application,
         emitter,
         searchCallCode()
     )
-    const agent = singularity.ExportAppAgent(
+    const agent = sinty.ExportAppAgent(
         application,
         emitter,
         agentCallCode()
@@ -761,7 +761,7 @@ fn run(
     0
 }
 
-fn release(exported Result<own singularity.Export, String>) void {
+fn release(exported Result<own sinty.Export, String>) void {
     match exported {
         Ok(held): {
             discard held

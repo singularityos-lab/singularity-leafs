@@ -6,12 +6,12 @@ import sit.glib
 import sit.gtk
 import texts
 import vt.gtk as terminal
-import singularity
+import sinty
 
 struct bloomView {
     id String
     screen own terminal.TerminalView
-    panel singularity.FloatingPanel
+    panel sinty.FloatingPanel
 }
 
 fn bloomLabel(entry String) String {
@@ -71,11 +71,11 @@ fn newBloom(
     look terminalLook,
     x i32,
     y i32,
-    emitter singularity.Emitter
+    emitter sinty.Emitter
 ) Result<own bloomView, String> {
     const created = terminal.New(
         emitter,
-        singularity.NulSeparated(listOf(singularity.UserShell())),
+        sinty.NulSeparated(listOf(sinty.UserShell())),
         "",
         startDirectory(directory)
     ) else error {
@@ -100,7 +100,7 @@ fn newBloom(
     content.AddCssClass("bloom-terminal")
     const id = glib.UuidStringRandom()
     attachContextMenu(content, id, emitter)
-    const panel = singularity.NewFloatingPanel(
+    const panel = sinty.NewFloatingPanel(
         overlay,
         emitter,
         bloomCloseCode()
@@ -117,21 +117,21 @@ fn bloomDialog(
     label String,
     command String,
     replacing i32,
-    emitter singularity.Emitter
+    emitter sinty.Emitter
 ) void {
     var title = "New Bloom"
     if replacing >= 0 {
         title = "Edit Bloom"
     }
-    const dialog = singularity.NewAppDialog(parent, title, 420, true)
-    const group = singularity.NewPreferencesGroup("")
+    const dialog = sinty.NewAppDialog(parent, title, 420, true)
+    const group = sinty.NewPreferencesGroup("")
     group.Root.SetMarginStart(12)
     group.Root.SetMarginEnd(12)
     group.Root.SetMarginTop(12)
     group.Root.SetMarginBottom(12)
-    const labelRow = singularity.NewEntryRow("Label", label)
+    const labelRow = sinty.NewEntryRow("Label", label)
     group.AddRow(labelRow.Row)
-    const commandRow = singularity.NewEntryRow("Command", command)
+    const commandRow = sinty.NewEntryRow("Command", command)
     group.AddRow(commandRow.Row)
     dialog.Content.Append(group.Root)
     const labelEntry = labelRow.Entry.Pointer()
@@ -152,7 +152,7 @@ fn bloomDialog(
             if named == "" || run == "" return
             emitter.EmitWith(
                 bloomSaveCode(),
-                singularity.NewTextItem(
+                sinty.NewTextItem(
                     decimal(i64.From(replacing)) + "\n" +
                     bloomJson(named, run)
                 )

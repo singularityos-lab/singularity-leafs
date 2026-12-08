@@ -8,7 +8,7 @@ import sit.glib
 import sit.gobject
 import sit.gtk
 import texts
-import singularity
+import sinty
 
 fn pauseButtonSize() f64 {
     72.0
@@ -102,7 +102,7 @@ struct leaf {
     // Returns the folder the shell is in, or the home folder.
     fn WorkingDirectory(self) String {
         const uri = self.screen.CurrentDirectory()
-        const path = singularity.PathFromUri(uri)
+        const path = sinty.PathFromUri(uri)
         if path != "" return path
         glib.GetHomeDir()
     }
@@ -155,7 +155,7 @@ struct leaf {
     }
 
     // Waits a little after output, then saves what the screen shows.
-    fn QueueSnapshot(&self, emitter singularity.Emitter) void {
+    fn QueueSnapshot(&self, emitter sinty.Emitter) void {
         if self.closing || self.snapshotSource != 0 return
         const pointer = self.pane.root.Pointer()
         self.snapshotSource = glib.TimeoutAddFull(
@@ -172,7 +172,7 @@ struct leaf {
     }
 
     // Redraws programs in front 180 ms after the size settles.
-    fn QueueSettle(&self, emitter singularity.Emitter) void {
+    fn QueueSettle(&self, emitter sinty.Emitter) void {
         if self.settleSource != 0 {
             discard glib.SourceRemove(self.settleSource)
         }
@@ -218,9 +218,9 @@ struct leaf {
         const lines = texts.Split(trimmed, 10)
         if previous && lines.Len() < 2 return
         if !previous && lines.Len() < 2 && !self.direct {
-            if !singularity.FileExists(commandPath(self.id)) return
+            if !sinty.FileExists(commandPath(self.id)) return
         }
-        discard singularity.WritePrivateFile(
+        discard sinty.WritePrivateFile(
             snapshotPath(self.id),
             lastLines(lines)
         )
@@ -253,7 +253,7 @@ struct leaf {
         if self.sshHost != "" || self.direct || self.movedLine != "" {
             return false
         }
-        const history = singularity.ReadTextFile(historyPath(self.id))
+        const history = sinty.ReadTextFile(historyPath(self.id))
         if texts.TrimSpace(history) != "" return false
         i64.From(self.screen.CursorRow()) == self.screen.FirstLine() ||
             (self.screen.FirstLine() >= 0 && self.screen.CursorRow() == 0)
@@ -297,7 +297,7 @@ fn lastLines(lines texts.List) String {
 }
 
 fn sessionOf(process i32) i32 {
-    const stat = singularity.ReadTextFile(
+    const stat = sinty.ReadTextFile(
         "/proc/" + decimal(i64.From(process)) + "/stat"
     )
     const end = findLast(stat, ")")
@@ -324,7 +324,7 @@ fn signalSession(shell i32, number i32) bool {
         return sendSignal(shell, number)
     }
     var any = false
-    const names = singularity.FolderNames("/proc")
+    const names = sinty.FolderNames("/proc")
     var index = 0
     while index < names.Len() {
         const name = names.At(index)

@@ -5,7 +5,7 @@ import sit.glib
 import sit.gtk
 import sit.pango
 import texts
-import singularity
+import sinty
 
 fn tldrSource() String {
     "tldr"
@@ -212,13 +212,13 @@ struct cheatState {
         if text.Contains(folder, "/tldr/") {
             kind = tldrSource()
         }
-        const names = singularity.FolderNames(folder).Sorted()
+        const names = sinty.FolderNames(folder).Sorted()
         var index = 0
         while index < names.Len() {
             const name = names.At(index)
             index += 1
             if !text.EndsWith(name, ".md") continue
-            const body = singularity.ReadTextFile(folder + "/" + name)
+            const body = sinty.ReadTextFile(folder + "/" + name)
             self.AddBook(parseCheatsheet(body, kind))
         }
     }
@@ -228,7 +228,7 @@ struct cheatState {
         self.loaded = true
         self.AddBook(parseCheatsheet(bundledCheatsheet(), ownSource()))
         var bases = listOf(glib.GetUserDataDir())
-        const system = singularity.SystemDataDirs()
+        const system = sinty.SystemDataDirs()
         var index = 0
         while index < system.Len() {
             bases.Append(text.Copy(system.At(index)))
@@ -561,21 +561,21 @@ fn fillCheatShortcuts(
     }
 }
 
-fn cheatContent(&state cheatState, emitter singularity.Emitter) gtk.Box {
+fn cheatContent(&state cheatState, emitter sinty.Emitter) gtk.Box {
     const root = gtk.NewBox(.Vertical, 8)
     root.AddCssClass("leafs-cheatsheet")
     root.SetMarginTop(40)
     root.SetMarginStart(8)
     root.SetMarginEnd(8)
     root.SetMarginBottom(8)
-    const field = singularity.NewSearchEntry("Search commands and shortcuts")
+    const field = sinty.NewSearchEntry("Search commands and shortcuts")
     const entry = gtk.SearchEntryFrom(field.Entry.Pointer(), false)
     state.search = entry.Pointer()
     const typed = entry.Pointer()
     discard entry.ConnectSearchChanged(
         fn() void capture(typed, emitter) {
             const query = gtk.EditableFrom(typed, false).GetText()
-            emitter.EmitWith(cheatSearchCode(), singularity.NewTextItem(query))
+            emitter.EmitWith(cheatSearchCode(), sinty.NewTextItem(query))
         }
     )
     discard entry.ConnectActivate(
@@ -597,7 +597,7 @@ fn cheatContent(&state cheatState, emitter singularity.Emitter) gtk.Box {
     scroller.SetPolicy(.Never, .Automatic)
     scroller.SetVexpand(true)
     scroller.SetChild(list)
-    const empty = singularity.NewStatusPage(
+    const empty = sinty.NewStatusPage(
         "system-search",
         "No Results",
         "Try another command name or a word from what you want to do."

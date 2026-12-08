@@ -6,12 +6,12 @@ import sit.gio
 import sit.glib
 import sit.gtk
 import texts
-import singularity
+import sinty
 
 // Holds the whole application: windows, cells, leaves and services.
 struct app {
-    emitter singularity.Emitter
-    application singularity.Application
+    emitter sinty.Emitter
+    application sinty.Application
     settings gio.Settings
     hostShell bool
     leaves own collections.Queue<own leaf>
@@ -28,7 +28,7 @@ struct app {
     copyAction *void
     detachAction *void
     menuInWindow bool
-    globalMenu singularity.GlobalMenu
+    globalMenu sinty.GlobalMenu
     chromeDark i32
     dark bool
     accentHex String
@@ -38,7 +38,7 @@ struct app {
     sshEntries texts.List
     sshPlain texts.List
     bloomEntries texts.List
-    agent singularity.AppAgent
+    agent sinty.AppAgent
     runs own collections.Queue<own pendingRun>
     quit bool
 

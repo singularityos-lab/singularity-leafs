@@ -7,7 +7,7 @@ import sit.glib
 import sit.gobject
 import sit.gtk
 import texts
-import singularity
+import sinty
 
 fn tileKind() String {
     "LeafTile"
@@ -34,7 +34,7 @@ struct terminalLook {
     alpha f64
 }
 
-fn emitFrom(emitter singularity.Emitter, code u64, pointer *void) void {
+fn emitFrom(emitter sinty.Emitter, code u64, pointer *void) void {
     emitter.EmitWith(code, gtk.WidgetFrom(pointer, false))
 }
 
@@ -42,10 +42,10 @@ fn paneButton(
     icon String,
     tooltip String,
     id String,
-    emitter singularity.Emitter,
+    emitter sinty.Emitter,
     code u64
 ) gtk.Button {
-    const button = singularity.NewBubbleButton(icon, tooltip)
+    const button = sinty.NewBubbleButton(icon, tooltip)
     button.SetName(id)
     const pointer = button.Pointer()
     discard button.ConnectClicked(
@@ -57,10 +57,10 @@ fn paneButton(
 }
 
 fn menuItem(
-    menu singularity.ContextMenu,
+    menu sinty.ContextMenu,
     label String,
     icon String,
-    emitter singularity.Emitter,
+    emitter sinty.Emitter,
     code u64,
     pointer *void
 ) void {
@@ -76,16 +76,16 @@ fn menuItem(
 fn addMenuButton(
     id String,
     root *void,
-    emitter singularity.Emitter
+    emitter sinty.Emitter
 ) gtk.Button {
-    const button = singularity.NewBubbleButton(
+    const button = sinty.NewBubbleButton(
         "list-add-symbolic",
         "New leaf / tab"
     )
     const anchor = button.Pointer()
     discard button.ConnectClicked(
         fn() void capture(anchor, root, emitter) {
-            const menu = singularity.NewContextMenu(
+            const menu = sinty.NewContextMenu(
                 gtk.WidgetFrom(anchor, false)
             )
             menu.PointAt(0, 0)
@@ -129,12 +129,12 @@ fn addMenuButton(
     button
 }
 
-fn closeMenuButton(root *void, emitter singularity.Emitter) gtk.Button {
-    const button = singularity.NewBubbleButton("window-close-symbolic", "Close")
+fn closeMenuButton(root *void, emitter sinty.Emitter) gtk.Button {
+    const button = sinty.NewBubbleButton("window-close-symbolic", "Close")
     const anchor = button.Pointer()
     discard button.ConnectClicked(
         fn() void capture(anchor, root, emitter) {
-            const menu = singularity.NewContextMenu(
+            const menu = sinty.NewContextMenu(
                 gtk.WidgetFrom(anchor, false)
             )
             menu.PointAt(0, 0)
@@ -162,27 +162,27 @@ fn closeMenuButton(root *void, emitter singularity.Emitter) gtk.Button {
 }
 
 fn gripButton() gtk.Button {
-    const button = singularity.NewBubbleButton(
+    const button = sinty.NewBubbleButton(
         "list-drag-handle-symbolic",
         "Drag Window"
     )
     button.AddCssClass("flat")
-    singularity.AttachWindowDrag(button)
+    sinty.AttachWindowDrag(button)
     button
 }
 
 fn tileDragButton(id String) gtk.Button {
-    const button = singularity.NewBubbleButton(
+    const button = sinty.NewBubbleButton(
         "leaf-tile-drag-symbolic",
         "Move Tile"
     )
     button.AddCssClass("flat")
     button.AddCssClass("leaf-tile-drag-handle")
-    discard singularity.AttachDragSource(button, tileKind(), id, "dragging")
+    discard sinty.AttachDragSource(button, tileKind(), id, "dragging")
     button
 }
 
-fn zoneNumber(zone singularity.TileZone) u32 {
+fn zoneNumber(zone sinty.TileZone) u32 {
     match zone {
         Left: 0
         Right: 1
@@ -192,7 +192,7 @@ fn zoneNumber(zone singularity.TileZone) u32 {
     }
 }
 
-fn zoneOfNumber(number u32) singularity.TileZone {
+fn zoneOfNumber(number u32) sinty.TileZone {
     if number == 0 return .Left
     if number == 1 return .Right
     if number == 2 return .Top
@@ -205,7 +205,7 @@ fn colorChannel(value u32, shift u32) f64 {
 }
 
 fn drawDropZone(
-    canvas singularity.Canvas,
+    canvas sinty.Canvas,
     width i32,
     height i32,
     zone u32,
@@ -253,7 +253,7 @@ fn drawDropZone(
     canvas.Stroke()
 }
 
-fn drawPauseButton(canvas singularity.Canvas, width i32, height i32) void {
+fn drawPauseButton(canvas sinty.Canvas, width i32, height i32) void {
     const r = pauseButtonSize() / 2.0
     canvas.Translate(
         reals.Of(i64.From(width)) / 2.0 - r,
@@ -280,8 +280,8 @@ fn drawPauseButton(canvas singularity.Canvas, width i32, height i32) void {
 }
 
 fn dropOverlay(zone glib.CellRef, accent glib.CellRef) gtk.Widget {
-    const area = singularity.NewDrawingArea(
-        fn(canvas singularity.Canvas, width i32, height i32) void capture(
+    const area = sinty.NewDrawingArea(
+        fn(canvas sinty.Canvas, width i32, height i32) void capture(
             zone,
             accent
         ) {
@@ -295,9 +295,9 @@ fn dropOverlay(zone glib.CellRef, accent glib.CellRef) gtk.Widget {
     area
 }
 
-fn pauseOverlay(root *void, emitter singularity.Emitter) gtk.Widget {
-    const area = singularity.NewDrawingArea(
-        fn(canvas singularity.Canvas, width i32, height i32) void {
+fn pauseOverlay(root *void, emitter sinty.Emitter) gtk.Widget {
+    const area = sinty.NewDrawingArea(
+        fn(canvas sinty.Canvas, width i32, height i32) void {
             drawPauseButton(canvas, width, height)
         }
     )
@@ -327,16 +327,16 @@ fn attachTileTarget(
     id String,
     zone glib.CellRef,
     overlay *void,
-    emitter singularity.Emitter
+    emitter sinty.Emitter
 ) void {
     const pointer = root.Pointer()
     const leafId = text.Copy(id)
-    discard singularity.AttachDropTarget(
+    discard sinty.AttachDropTarget(
         root,
         tileKind(),
         fn(x f64, y f64) void capture(pointer, zone, overlay) {
             const shown = gtk.WidgetFrom(pointer, false)
-            const found = singularity.TileZoneAt(
+            const found = sinty.TileZoneAt(
                 x,
                 y,
                 reals.Of(i64.From(shown.GetWidth())),
@@ -359,7 +359,7 @@ fn attachTileTarget(
             gtk.WidgetFrom(overlay, false).SetVisible(false)
             if payload == leafId return false
             const shown = gtk.WidgetFrom(pointer, false)
-            const found = singularity.TileZoneAt(
+            const found = sinty.TileZoneAt(
                 x,
                 y,
                 reals.Of(i64.From(shown.GetWidth())),
@@ -369,7 +369,7 @@ fn attachTileTarget(
                 decimal(i64.From(zoneNumber(found)))
             emitter.EmitWith(
                 paneTileDropCode(),
-                singularity.NewTextItem(message)
+                sinty.NewTextItem(message)
             )
             true
         }
@@ -379,7 +379,7 @@ fn attachTileTarget(
 fn attachContextMenu(
     content gtk.Widget,
     id String,
-    emitter singularity.Emitter
+    emitter sinty.Emitter
 ) void {
     const click = gtk.NewGestureClick()
     click.SetButton(3)
@@ -391,7 +391,7 @@ fn attachContextMenu(
                 decimal(reals.Whole(x)) + "\n" + decimal(reals.Whole(y))
             emitter.EmitWith(
                 paneContextCode(),
-                singularity.NewTextItem(message)
+                sinty.NewTextItem(message)
             )
         }
     )
@@ -400,41 +400,41 @@ fn attachContextMenu(
 
 fn shellEnvironment(id String, extra texts.List) String {
     const history = historyPath(id)
-    if !singularity.FileExists(history) {
-        discard singularity.WritePrivateFile(history, "")
+    if !sinty.FileExists(history) {
+        discard sinty.WritePrivateFile(history, "")
     }
-    var entries = singularity.CurrentEnvironment()
-    entries = singularity.SetEnvironment(entries, "HISTFILE", history)
-    entries = singularity.SetEnvironment(entries, "HISTSIZE", "10000")
-    entries = singularity.SetEnvironment(entries, "HISTFILESIZE", "10000")
-    entries = singularity.SetEnvironment(
+    var entries = sinty.CurrentEnvironment()
+    entries = sinty.SetEnvironment(entries, "HISTFILE", history)
+    entries = sinty.SetEnvironment(entries, "HISTSIZE", "10000")
+    entries = sinty.SetEnvironment(entries, "HISTFILESIZE", "10000")
+    entries = sinty.SetEnvironment(
         entries,
         "LEAFS_COMMAND_STATE_FILE",
         commandPath(id)
     )
     const prompt = stateDirectory() + "/prompt.sh"
-    discard singularity.WritePrivateFile(prompt, promptScript())
-    entries = singularity.SetEnvironment(entries, "LEAFS_PROMPT_FILE", prompt)
+    discard sinty.WritePrivateFile(prompt, promptScript())
+    entries = sinty.SetEnvironment(entries, "LEAFS_PROMPT_FILE", prompt)
     var index = 0
     while index < extra.Len() {
         const entry = extra.At(index)
         index += 1
         const equals = findFirst(entry, "=")
         if equals <= 0 continue
-        entries = singularity.SetEnvironment(
+        entries = sinty.SetEnvironment(
             entries,
             before(entry, offset(equals)),
             after(entry, offset(equals) + 1)
         )
     }
-    singularity.NulSeparated(entries)
+    sinty.NulSeparated(entries)
 }
 
 fn shellArguments(id String, shell String) texts.List {
     var arguments = listOf(shell)
     if baseName(shell) != "bash" return arguments
     const rc = rcPath(id)
-    discard singularity.WritePrivateFile(rc, historyScript())
+    discard sinty.WritePrivateFile(rc, historyScript())
     arguments.Append("--rcfile")
     arguments.Append($rc)
     arguments.Append("-i")
@@ -444,11 +444,11 @@ fn shellArguments(id String, shell String) texts.List {
 fn leafArguments(spec leafSpec) texts.List {
     if spec.command.Len() > 0 return copyTexts(spec.command)
     if spec.hostShell return hostShellArguments()
-    shellArguments(spec.id, singularity.UserShell())
+    shellArguments(spec.id, sinty.UserShell())
 }
 
 fn commandContext(id String) String {
-    const state = singularity.ReadTextFile(commandPath(id))
+    const state = sinty.ReadTextFile(commandPath(id))
     const newline = findFirst(state, "\n")
     if newline < 0 return ""
     const status = texts.TrimSpace(before(state, offset(newline)))
@@ -485,7 +485,7 @@ fn sanitized(value String) String {
 }
 
 fn previousContext(id String) String {
-    var context = singularity.ReadTextFile(snapshotPath(id))
+    var context = sinty.ReadTextFile(snapshotPath(id))
     context = texts.TrimSpace(context)
     if context == "" {
         context = commandContext(id)
@@ -523,12 +523,12 @@ fn newLeaf(
     spec leafSpec,
     look terminalLook,
     accent glib.CellRef,
-    emitter singularity.Emitter
+    emitter sinty.Emitter
 ) Result<own leaf, String> {
-    discard singularity.MakePrivateFolder(stateDirectory())
+    discard sinty.MakePrivateFolder(stateDirectory())
     const created = terminal.New(
         emitter,
-        singularity.NulSeparated(leafArguments(spec)),
+        sinty.NulSeparated(leafArguments(spec)),
         shellEnvironment(spec.id, spec.environment),
         startDirectory(spec.directory)
     ) else error {
@@ -581,14 +581,14 @@ fn buildPane(
     content gtk.Widget,
     zone glib.CellRef,
     accent glib.CellRef,
-    emitter singularity.Emitter
+    emitter sinty.Emitter
 ) paneParts {
     const root = gtk.NewBox(.Vertical, 0)
     root.SetHexpand(true)
     root.SetVexpand(true)
     root.SetName(id)
     const pointer = root.Pointer()
-    const controls = singularity.NewHoverControls()
+    const controls = sinty.NewHoverControls()
     controls.Root.AddCssClass("singularity-hover-on-content")
     controls.SetContent(content)
     controls.Add(gripButton())

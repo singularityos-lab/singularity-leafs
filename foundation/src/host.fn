@@ -1,7 +1,7 @@
 package leafs
 
 import texts
-import singularity
+import sinty
 
 fn hostShellAccent() String {
     "#9b1c1c"
@@ -69,7 +69,7 @@ fn hostShellGate() String {
 
 fn hostShellArguments() texts.List {
     var shell = "/bin/sh"
-    if singularity.IsExecutable("/bin/bash") {
+    if sinty.IsExecutable("/bin/bash") {
         shell = "/bin/bash"
     }
     var arguments = texts.NewList()

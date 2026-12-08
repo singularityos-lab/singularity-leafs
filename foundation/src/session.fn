@@ -6,7 +6,7 @@ import std.text
 import sit.gio
 import sit.glib
 import texts
-import singularity
+import sinty
 
 fn queueSave(&a app) void {
     if a.restoring || a.saveSource != 0 return
@@ -261,12 +261,12 @@ fn restoreWindowSession(&a app, &saved json.Object, flower String) void {
     rebuild(&a, flower)
 }
 
-fn setFlowerLayout(&a app, flower String, tree singularity.TileTree) void {
+fn setFlowerLayout(&a app, flower String, tree sinty.TileTree) void {
     const found = a.takeFlower(flower)
     match found {
         Some(item): {
             var held = $item
-            const copied = singularity.TileTreeFromNodes(tree.Nodes())
+            const copied = sinty.TileTreeFromNodes(tree.Nodes())
             match copied {
                 Some(found): {
                     held.layout = found
@@ -327,7 +327,7 @@ fn restoreLeaf(&a app, &saved json.Object, flower String, cellId String) void {
     if id == "" || a.order.Contains(id) {
         id = glib.UuidStringRandom()
     }
-    if !singularity.IsFolder(directory) {
+    if !sinty.IsFolder(directory) {
         directory = glib.GetHomeDir()
     }
     const leafId = newLeafIn(
@@ -363,7 +363,7 @@ fn readLayoutNode(&saved json.Object, cells texts.List, depth i32) layoutRead {
             return failedLayout()
         }
         return layoutRead {
-            nodes = listOf(singularity.TileLeafNode(cells.At(at)))
+            nodes = listOf(sinty.TileLeafNode(cells.At(at)))
             count = 1
             valid = true
         }
@@ -393,7 +393,7 @@ fn readLayoutNode(&saved json.Object, cells texts.List, depth i32) layoutRead {
     const total = start.count + end.count
     const ratio = reals.Of(i64.From(start.count)) / reals.Of(i64.From(total))
     var nodes = listOf(
-        singularity.TileSplitNode(orientation == "horizontal", ratio)
+        sinty.TileSplitNode(orientation == "horizontal", ratio)
     )
     var index = 0
     while index < start.nodes.Len() {
@@ -411,10 +411,10 @@ fn readLayoutNode(&saved json.Object, cells texts.List, depth i32) layoutRead {
 fn readLayout(
     &saved json.Object,
     cells texts.List
-) Option<singularity.TileTree> {
+) Option<sinty.TileTree> {
     const read = readLayoutNode(&saved, cells, 0)
     if !read.valid return .None
-    const tree = singularity.TileTreeFromNodes(read.nodes)
+    const tree = sinty.TileTreeFromNodes(read.nodes)
     match tree {
         Some(found): {
             const tiles = found.Tiles()

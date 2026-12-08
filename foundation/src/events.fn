@@ -7,7 +7,7 @@ import sit.gobject
 import sit.gtk
 import texts
 import vt.gtk as terminal
-import singularity
+import sinty
 
 fn focusedLeafOf(&a app) String {
     a.focusedLeaf()
@@ -235,12 +235,12 @@ fn leafAction(&a app, id String, kind i32) void {
     }
 }
 
-fn smartPaste(&held leaf, emitter singularity.Emitter) void {
-    if !singularity.ClipboardHasOnlyImage(held.screen.Widget()) {
+fn smartPaste(&held leaf, emitter sinty.Emitter) void {
+    if !sinty.ClipboardHasOnlyImage(held.screen.Widget()) {
         held.screen.Paste()
         return
     }
-    singularity.SaveClipboardImage(
+    sinty.SaveClipboardImage(
         held.screen.Widget(),
         pasteFolder(),
         held.id,
@@ -251,7 +251,7 @@ fn smartPaste(&held leaf, emitter singularity.Emitter) void {
 
 fn pasteFolder() String {
     const ush = glib.GetUserRuntimeDir() + "/ush"
-    if singularity.IsFolder(ush) return ush + "/paste"
+    if sinty.IsFolder(ush) return ush + "/paste"
     glib.GetTmpDir() + "/leafs-pasted"
 }
 
@@ -307,19 +307,19 @@ fn applySettingsToAll(&a app) void {
 fn terminalIsDark(&a app) bool {
     const scheme = a.settings.GetString("color-scheme")
     if scheme == "auto" return a.dark
-    const found = singularity.TerminalThemeById(scheme, a.accentHex, a.dark)
+    const found = sinty.TerminalThemeById(scheme, a.accentHex, a.dark)
     match found {
         Some(theme): {
-            return singularity.IsDarkBackground(theme.Background)
+            return sinty.IsDarkBackground(theme.Background)
         }
         None: {
             const fallback = fallbackTheme(a.accentHex, a.dark)
-            return singularity.IsDarkBackground(fallback.Background)
+            return sinty.IsDarkBackground(fallback.Background)
         }
     }
 }
 
-fn syncWindowChrome(runtime singularity.Runtime, &a app) void {
+fn syncWindowChrome(runtime sinty.Runtime, &a app) void {
     const dark = a.hostShell || terminalIsDark(&a)
     var wanted = 0
     if dark {
@@ -510,7 +510,7 @@ fn leafTerminal(&a app, code u64, item gobject.Object) void {
                         held.QueueSettle(a.emitter)
                     }
                     if events.LinkClicked {
-                        singularity.Launch(
+                        sinty.Launch(
                             gtk.WindowFromNullable(nullPointer()),
                             held.screen.ClickedLink()
                         )
@@ -581,7 +581,7 @@ fn contextMenu(&a app, message String) void {
         }
         None: {}
     }
-    const menu = singularity.NewContextMenu(gtk.WidgetFrom(anchor, false))
+    const menu = sinty.NewContextMenu(gtk.WidgetFrom(anchor, false))
     const x = i32.From(parseNumber(parts.At(1), 0)) else {
         return
     }
@@ -689,18 +689,18 @@ fn sshSessions(&a app) texts.List {
 
 fn saveSshSessions(&a app) void {
     const stored = storedSshEntries(&a)
-    discard singularity.SetSettingsStrings(a.settings, "ssh-sessions", stored)
+    discard sinty.SetSettingsStrings(a.settings, "ssh-sessions", stored)
     updateDockMenu(&a)
 }
 
 fn saveBlooms(&a app) void {
-    discard singularity.SetSettingsStrings(a.settings, "blooms", a.bloomEntries)
+    discard sinty.SetSettingsStrings(a.settings, "blooms", a.bloomEntries)
     updateDockMenu(&a)
 }
 
 fn loadEntries(&a app) void {
     a.sshEntries = texts.NewList()
-    const saved = singularity.SettingsStrings(a.settings, "ssh-sessions")
+    const saved = sinty.SettingsStrings(a.settings, "ssh-sessions")
     var index = 0
     while index < saved.Len() {
         const entry = saved.At(index)
@@ -719,7 +719,7 @@ fn loadEntries(&a app) void {
         }
     }
     a.bloomEntries = validBlooms(
-        singularity.SettingsStrings(a.settings, "blooms")
+        sinty.SettingsStrings(a.settings, "blooms")
     )
 }
 
@@ -806,7 +806,7 @@ fn deleteSsh(&a app, id String) void {
 }
 
 fn showSshPopover(&a app, anchor *void) void {
-    var popover = singularity.NewListPopover(
+    var popover = sinty.NewListPopover(
         gtk.WidgetFrom(anchor, false),
         "SSH Sessions",
         "New SSH Session",
@@ -825,7 +825,7 @@ fn showSshPopover(&a app, anchor *void) void {
                     found.name,
                     sshSubtitle(found),
                     "document-edit-symbolic",
-                    singularity.ListPopoverCodes {
+                    sinty.ListPopoverCodes {
                     Activate = sshConnectCode()
                     Edit = sshEditCode()
                     Delete = sshDeleteCode()
@@ -839,7 +839,7 @@ fn showSshPopover(&a app, anchor *void) void {
 }
 
 fn showBloomPopover(&a app, anchor *void) void {
-    var popover = singularity.NewListPopover(
+    var popover = sinty.NewListPopover(
         gtk.WidgetFrom(anchor, false),
         "Blooms",
         "New Bloom",
@@ -855,7 +855,7 @@ fn showBloomPopover(&a app, anchor *void) void {
             bloomLabel(entry),
             bloomCommand(entry),
             "view-more-symbolic",
-            singularity.ListPopoverCodes {
+            sinty.ListPopoverCodes {
             Activate = bloomRunCode()
             Edit = bloomEditCode()
             Delete = bloomDeleteCode()
@@ -896,7 +896,7 @@ fn updateDockMenu(&a app) void {
     const found = a.application.Bus()
     match found {
         Some(bus): {
-            var menu = singularity.NewDockMenu(
+            var menu = sinty.NewDockMenu(
                 bus,
                 a.application.Id(),
                 a.emitter,
@@ -982,7 +982,7 @@ fn toggleCheatsheet(&a app) void {
     const overlay = flowerOverlay(&a, flower)
     if isNull(overlay) return
     a.cheat.Load()
-    const panel = singularity.NewFloatingPanel(
+    const panel = sinty.NewFloatingPanel(
         gtk.OverlayFrom(overlay, false),
         a.emitter,
         cheatCloseCode()
@@ -1056,14 +1056,14 @@ fn cheatSearch(&a app, query String) void {
     fillCheatList(&a.cheat)
 }
 
-fn handleSearch(&a app, call singularity.SearchCall) void {
+fn handleSearch(&a app, call sinty.SearchCall) void {
     if call.Method == "GetInitialResultSet" ||
         call.Method == "GetSubsearchResultSet" {
-        singularity.ReplySearchResults(call, searchResults(&a, call.Terms))
+        sinty.ReplySearchResults(call, searchResults(&a, call.Terms))
         return
     }
     if call.Method == "GetResultMetas" {
-        var metas = singularity.NewSearchMetas()
+        var metas = sinty.NewSearchMetas()
         const known = configHosts()
         var index = 0
         while index < call.Ids.Len() {
@@ -1071,18 +1071,18 @@ fn handleSearch(&a app, call singularity.SearchCall) void {
             index += 1
             addSearchMeta(&a, &metas, id, known)
         }
-        singularity.ReplySearchMetas(call, &metas)
+        sinty.ReplySearchMetas(call, &metas)
         return
     }
     if call.Method == "ActivateResult" {
         openSshTarget(&a, call.Id)
-        singularity.ReplySearchDone(call)
+        sinty.ReplySearchDone(call)
         return
     }
     if call.Method == "LaunchSearch" {
         showMain(&a)
     }
-    singularity.ReplySearchDone(call)
+    sinty.ReplySearchDone(call)
 }
 
 fn searchResults(&a app, terms texts.List) texts.List {
@@ -1128,7 +1128,7 @@ fn searchResults(&a app, terms texts.List) texts.List {
 
 fn addSearchMeta(
     &a app,
-    &metas singularity.SearchMetas,
+    &metas sinty.SearchMetas,
     id String,
     known texts.List
 ) void {
@@ -1145,7 +1145,7 @@ fn addSearchMeta(
                     where = session.user + "@" + session.host
                 }
                 metas.Add(
-                    singularity.SearchMeta {
+                    sinty.SearchMeta {
                     Id = text.Copy(id)
                     Name = name
                     Description = "Saved session, " + where
@@ -1167,7 +1167,7 @@ fn addSearchMeta(
         score = 1.0
     }
     metas.Add(
-        singularity.SearchMeta {
+        sinty.SearchMeta {
         Id = text.Copy(id)
         Name = host
         Description = description
@@ -1256,7 +1256,7 @@ fn addMainKeys(&a app) void {
             const code = mainKey(keyval, state)
             if code == 0 return false
             if code == copyCode() &&
-                !singularity.ActionEnabled(
+                !sinty.ActionEnabled(
                 gio.SimpleActionFrom(copying, false)
             ) {
                 return false
