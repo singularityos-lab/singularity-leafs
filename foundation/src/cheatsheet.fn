@@ -600,7 +600,7 @@ fn cheatContent(&state cheatState, emitter sinty.Emitter) gtk.Box {
     const empty = sinty.NewStatusPage(
         "system-search",
         "No Results",
-        "Try another command name or a word from what you want to do."
+        "Search by command name or task."
     )
     empty.SetCompact(true)
     const stack = gtk.NewStack()
