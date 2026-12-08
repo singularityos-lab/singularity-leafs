@@ -2,12 +2,12 @@ format foundation.lock/v1
 root leafs 0.1.0
 target linux
 foreign c leafs-native 0.1.0 path native abi c/v1 sha256:8d048688de37efda8035ad24a82431c9053f34226c3ecf49a945b3dc91f4094b
-package linux 0.2.16 sha256:174df5f68e8a6068978fb6bd446c0a525c7dab388dab2b838506e667d10be317 registry foundation
+package linux 0.2.17 sha256:ef9dd5028d781f5a48608e78530ee97a1388ab2c93b206a318c126f0dc42352f registry foundation
 package reals 0.1.4 sha256:ff4baa3e7e3e3c7e963f0d016fac9bfda77aea7fbc4105cd24ccb1773ed8786c registry foundation
 package sinty 0.1.0 sha256:d360d7402bf7edb2f804359d6d62ffb29e0b6e974ae6db785cb726ce47e8b1d0 path ../../libsinty/sinty
 package sinty.collections 0.1.0 sha256:e9d1f5f2e8aeee53a55646d54a36ef42c305cd54f1645762b1bcedd810f45954 path ../../libsinty/collections
 package sinty.keychain 0.1.0 sha256:f00be67d797c8af3702e70288c75301976e7578b9e0812637fae0ca5ac11ca22 path ../../libsinty/keychain
-package sinty.style 0.1.0 sha256:cf8e9ab49567300ec6b5b475575daf28bf1ab38d2174ba77b14efe0f5ff017a9 path ../../libsingularity/src
+package sinty.style 0.1.0 sha256:02881d707a13c742c34c77d9a37a173284b26c7fc2d249fdecd6a3dca1af3b79 path ../../libsingularity/src
 package sit.cairo 0.1.0 sha256:d8c60cbee85a23fcc3a8f419e9dd2fd1b3e63d9f8c450ff89f0b462e664eb6c6 path ../../sit/foundation/cairo
 package sit.gdk 0.1.0 sha256:51d922fba298817aef79d9e59e2e4ff52770d4b6a30a4357a07886fa22acd40f path ../../sit/foundation/gdk
 package sit.gio 0.1.0 sha256:9bea01ffe2dd8983a1e47b2aca0d99aec47b2b16477bd5045ecf0d125c32d470 path ../../sit/foundation/gio
