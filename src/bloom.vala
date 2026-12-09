@@ -85,7 +85,7 @@ namespace Singularity.Apps {
             rclick.button = 3;
             rclick.pressed.connect ((n, px, py) => {
                 var menu = new Singularity.Widgets.ContextMenu (terminal);
-                Gdk.Rectangle rect = { (int) px, (int) py, 1, 1 };
+                Sit.Rectangle rect = { (int) px, (int) py, 1, 1 };
                 menu.set_pointing_to (rect);
                 if (terminal.get_has_selection ())
                     menu.add_item ("Copy", "edit-copy-symbolic", () => terminal.copy_clipboard_format (Vte.Format.TEXT));
@@ -114,12 +114,12 @@ namespace Singularity.Apps {
             if (theme == null)
                 theme = Singularity.Core.TerminalThemes.get_by_id ("onedark");
             if (theme != null) {
-                Gdk.RGBA bg = Gdk.RGBA (), fg = Gdk.RGBA ();
+                Sit.RGBA bg = Sit.RGBA (), fg = Sit.RGBA ();
                 bg.parse (theme.background);
                 fg.parse (theme.foreground);
-                Gdk.RGBA[] palette = new Gdk.RGBA[16];
+                Sit.RGBA[] palette = new Sit.RGBA[16];
                 for (int i = 0; i < 16; i++) {
-                    palette[i] = Gdk.RGBA ();
+                    palette[i] = Sit.RGBA ();
                     palette[i].parse (theme.palette[i]);
                 }
                 terminal.set_colors (fg, bg, palette);

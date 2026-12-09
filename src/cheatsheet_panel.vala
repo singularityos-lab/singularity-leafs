@@ -187,7 +187,7 @@ namespace Singularity.Apps {
 
             var keys = new EventControllerKey ();
             keys.key_pressed.connect ((keyval, code, state) => {
-                if (keyval == Gdk.Key.Escape) {
+                if (keyval == Sit.Key.Escape) {
                     close_requested ();
                     return true;
                 }

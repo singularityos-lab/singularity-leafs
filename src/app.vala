@@ -645,39 +645,39 @@ namespace Singularity.Apps {
             });
         }
 
-        private bool on_key_pressed (uint keyval, uint keycode, Gdk.ModifierType state) {
-            bool ctrl  = (state & Gdk.ModifierType.CONTROL_MASK) != 0;
-            bool shift = (state & Gdk.ModifierType.SHIFT_MASK) != 0;
+        private bool on_key_pressed (uint keyval, uint keycode, Sit.ModifierType state) {
+            bool ctrl  = (state & Sit.ModifierType.CONTROL_MASK) != 0;
+            bool shift = (state & Sit.ModifierType.SHIFT_MASK) != 0;
 
             if (ctrl && shift) {
-                switch (Gdk.keyval_to_lower (keyval)) {
-                    case Gdk.Key.n:
+                switch (Sit.keyval_to_lower (keyval)) {
+                    case Sit.Key.n:
                         add_leaf_after_focused ();
                         return true;
-                    case Gdk.Key.t:
+                    case Sit.Key.t:
                         add_tab_after_focused ();
                         return true;
-                    case Gdk.Key.c:
+                    case Sit.Key.c:
                         var t = get_focused_terminal ();
                         if (t != null && t.get_has_selection ()) {
                             t.copy_clipboard_format (Vte.Format.TEXT);
                             return true;
                         }
                         return false;
-                    case Gdk.Key.v:
+                    case Sit.Key.v:
                         var t = get_focused_terminal ();
                         if (t != null) { LeafPane.smart_paste (t); return true; }
                         return false;
-                    case Gdk.Key.b:
+                    case Sit.Key.b:
                         spawn_bloom ("", "");
                         return true;
-                    case Gdk.Key.h:
+                    case Sit.Key.h:
                         toggle_cheatsheet ();
                         return true;
                 }
             }
             // Ctrl+Q - save and close all
-            if (ctrl && !shift && keyval == Gdk.Key.q) {
+            if (ctrl && !shift && keyval == Sit.Key.q) {
                 save_session ();
                 main_window.close ();
                 return true;
@@ -1355,7 +1355,7 @@ namespace Singularity.Apps {
         }
 
         private void install_glass_frame () {
-            var display = Gdk.Display.get_default ();
+            var display = Sit.Display.get_default ();
             if (display == null) return;
             var provider = new Sit.CssProvider ();
             provider.load_from_string (".singularity-blur .singularity-app-frame, .singularity-glass .singularity-app-frame, .singularity-blur vte-terminal, .singularity-glass vte-terminal { background-color: transparent; }");
@@ -1369,7 +1369,7 @@ namespace Singularity.Apps {
             if (chrome_dark == (dark ? 1 : 0)) return;
             chrome_dark = dark ? 1 : 0;
             var gs = Sit.Settings.get_default ();
-            if (gs.gtk_application_prefer_dark_theme != dark) gs.gtk_application_prefer_dark_theme = dark;
+            if (gs.sit_application_prefer_dark_theme != dark) gs.sit_application_prefer_dark_theme = dark;
             Singularity.Style.StyleManager.get_default ().apply_color_scheme (dark);
         }
 
@@ -1736,7 +1736,7 @@ namespace Singularity.Apps {
             var provider = new Sit.CssProvider ();
             provider.load_from_data (LEAFS_CSS.data);
             Sit.StyleContext.add_provider_for_display (
-                Gdk.Display.get_default (), provider,
+                Sit.Display.get_default (), provider,
                 Sit.STYLE_PROVIDER_PRIORITY_APPLICATION);
         }
 

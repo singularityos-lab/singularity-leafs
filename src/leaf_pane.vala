@@ -164,12 +164,12 @@ namespace Singularity.Apps {
                 var win = (Sit.Window) get_native ();
                 if (win != null) {
                     var surface = win.get_surface ();
-                    if (surface is Gdk.Toplevel) {
-                        ((Gdk.Toplevel) surface).begin_move (
+                    if (surface is Sit.Toplevel) {
+                        ((Sit.Toplevel) surface).begin_move (
                             grip_drag.get_device (),
                             1,
                             x, y,
-                            Gdk.CURRENT_TIME);
+                            Sit.CURRENT_TIME);
                     }
                 }
             });
@@ -187,9 +187,9 @@ namespace Singularity.Apps {
             tile_drag_btn.set_child (tile_drag_icon);
 
             var tile_drag = new Sit.DragSource ();
-            tile_drag.set_actions (Gdk.DragAction.MOVE);
+            tile_drag.set_actions (Sit.DragAction.MOVE);
             tile_drag.prepare.connect ((x, y) => {
-                return new Gdk.ContentProvider.for_value (
+                return new Sit.ContentProvider.for_value (
                     new LeafDragPayload (pane_id));
             });
             tile_drag.drag_begin.connect ((drag) => {
@@ -209,7 +209,7 @@ namespace Singularity.Apps {
             add_btn.tooltip_text = _("New leaf / tab");
             add_btn.clicked.connect (() => {
                 _add_menu = new Singularity.Widgets.ContextMenu (add_btn);
-                Gdk.Rectangle rect = { 0, 0, 1, 1 };
+                Sit.Rectangle rect = { 0, 0, 1, 1 };
                 _add_menu.set_pointing_to (rect);
                 _add_menu.add_item ("New Leaf",    "list-add-symbolic",    () => add_requested (this));
                 _add_menu.add_item ("New Tab",     "tab-new-symbolic",     () => tab_requested (this));
@@ -249,7 +249,7 @@ namespace Singularity.Apps {
             close_btn.tooltip_text = _("Close");
             close_btn.clicked.connect (() => {
                 _close_menu = new Singularity.Widgets.ContextMenu (close_btn);
-                Gdk.Rectangle rect = { 0, 0, 1, 1 };
+                Sit.Rectangle rect = { 0, 0, 1, 1 };
                 _close_menu.set_pointing_to (rect);
                 _close_menu.add_item ("Close Leaf", "window-close-symbolic", () => close_requested (this));
                 _close_menu.add_separator ();
@@ -291,12 +291,12 @@ namespace Singularity.Apps {
             append (tile_overlay);
 
             var tile_target = new Sit.DropTarget (
-                typeof (LeafDragPayload), Gdk.DragAction.MOVE);
+                typeof (LeafDragPayload), Sit.DragAction.MOVE);
             tile_target.motion.connect ((x, y) => {
                 _tile_drop_zone = drop_zone_at (x, y);
                 _tile_drop_overlay.visible = true;
                 _tile_drop_overlay.queue_draw ();
-                return Gdk.DragAction.MOVE;
+                return Sit.DragAction.MOVE;
             });
             tile_target.leave.connect (() => {
                 _tile_drop_overlay.visible = false;
@@ -346,7 +346,7 @@ namespace Singularity.Apps {
                     break;
             }
 
-            Gdk.RGBA accent = Gdk.RGBA ();
+            Sit.RGBA accent = Sit.RGBA ();
             if (!accent.parse (
                     Singularity.Style.StyleManager.get_default ().accent_hex))
                 accent.parse ("#3584e4");
@@ -725,7 +725,7 @@ esac
          * For plain-text clipboards we just call paste_clipboard as before.
          */
         public static void smart_paste (Vte.Terminal vte) {
-            var display = Gdk.Display.get_default ();
+            var display = Sit.Display.get_default ();
             if (display == null) { vte.paste_clipboard (); return; }
             var clip = display.get_clipboard ();
             var formats = clip.get_formats ();
@@ -741,7 +741,7 @@ esac
             bool has_image = formats.contain_mime_type ("image/png")
                           || formats.contain_mime_type ("image/jpeg")
                           || formats.contain_mime_type ("image/bmp")
-                          || formats.contain_gtype (typeof (Gdk.Texture))
+                          || formats.contain_gtype (typeof (Sit.Texture))
                           || formats.contain_gtype (typeof (Gdk.Pixbuf));
 
             if (!has_image || has_text) {
@@ -796,13 +796,13 @@ esac
             if (theme == null)
                 theme = Singularity.Core.TerminalThemes.get_by_id ("onedark");
             if (theme != null) {
-                Gdk.RGBA bg = Gdk.RGBA (), fg = Gdk.RGBA ();
+                Sit.RGBA bg = Sit.RGBA (), fg = Sit.RGBA ();
                 bg.parse (theme.background);
                 bg.alpha = (float) background_alpha ();
                 fg.parse (theme.foreground);
-                Gdk.RGBA[] palette = new Gdk.RGBA[16];
+                Sit.RGBA[] palette = new Sit.RGBA[16];
                 for (int i = 0; i < 16; i++) {
-                    palette[i] = Gdk.RGBA ();
+                    palette[i] = Sit.RGBA ();
                     palette[i].parse (theme.palette[i]);
                 }
                 vte.set_colors (fg, bg, palette);
@@ -830,7 +830,7 @@ esac
             click.button = 3;
             click.pressed.connect ((n, x, y) => {
                 var menu = new Singularity.Widgets.ContextMenu (vte);
-                Gdk.Rectangle rect = { (int) x, (int) y, 1, 1 };
+                Sit.Rectangle rect = { (int) x, (int) y, 1, 1 };
                 menu.set_pointing_to (rect);
                 if (vte.get_has_selection ())
                     menu.add_item ("Copy", "edit-copy-symbolic", () => vte.copy_clipboard_format (Vte.Format.TEXT));
