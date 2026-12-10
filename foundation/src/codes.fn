@@ -311,3 +311,15 @@ fn pasteImageCode() u64 {
 fn dialogCloseCode() u64 {
     78
 }
+
+fn migrationCallCode() u64 {
+    79
+}
+
+fn migrationWaitCode() u64 {
+    80
+}
+
+fn moveTickCode() u64 {
+    81
+}

@@ -1,13 +1,13 @@
 package leafs
 
-import std.text
+import sinty
+import sit
 import sit.gio
 import sit.glib
 import sit.gobject
-import sit.gtk
+import std.text
 import texts
-import vt.gtk as terminal
-import sinty
+import vt.sit as terminal
 
 fn focusedLeafOf(&a app) String {
     a.focusedLeaf()
@@ -117,13 +117,20 @@ fn closeWindow(&a app, flower String) void {
             var held = $item
             const window = held.window.Window.Pointer()
             a.putFlower($held)
-            gtk.WindowFrom(window, false).Close()
+            sit.WindowFrom(window, false).Close()
         }
         None: {}
     }
 }
 
 fn destroyFlower(&a app, flower String) void {
+    forgetFlower(&a, flower, true)
+    if a.flowerOrder.Len() == 0 {
+        a.quit = true
+    }
+}
+
+fn forgetFlower(&a app, flower String, destroy bool) void {
     const cells = a.flowerCells(flower)
     var index = 0
     while index < cells.Len() {
@@ -140,7 +147,9 @@ fn destroyFlower(&a app, flower String) void {
     match taken {
         Some(item): {
             var held = $item
-            held.window.Window.Destroy()
+            if destroy {
+                held.window.Window.Destroy()
+            }
             discard held
         }
         None: {}
@@ -148,9 +157,6 @@ fn destroyFlower(&a app, flower String) void {
     a.flowerOrder = a.flowerOrder.Without(flower)
     if flower == a.mainId {
         a.mainId = ""
-    }
-    if a.flowerOrder.Len() == 0 {
-        a.quit = true
     }
 }
 
@@ -393,9 +399,9 @@ fn flowerWindow(&a app, flower String) *void {
     }
 }
 
-fn mainWindow(&a app) gtk.Window {
+fn mainWindow(&a app) sit.Window {
     const main = text.Copy(a.mainId)
-    gtk.WindowFromNullable(flowerWindow(&a, main))
+    sit.WindowFromNullable(flowerWindow(&a, main))
 }
 
 fn spawnBloom(&a app, label String, command String) void {
@@ -414,7 +420,7 @@ fn spawnBloom(&a app, label String, command String) void {
     const place = 24 + (a.bloomCascade % 6) * 28
     a.bloomCascade += 1
     const made = newBloom(
-        gtk.OverlayFrom(overlay, false),
+        sit.OverlayFrom(overlay, false),
         label,
         command,
         directory,
@@ -503,6 +509,9 @@ fn leafTerminal(&a app, code u64, item gobject.Object) void {
                     selection = events.SelectionChanged
                     contents = events.ContentsChanged
                     resized = events.Resized
+                    if contents || resized {
+                        held.lastOutput = glib.GetMonotonicTime()
+                    }
                     if contents {
                         held.QueueSnapshot(a.emitter)
                     }
@@ -511,7 +520,7 @@ fn leafTerminal(&a app, code u64, item gobject.Object) void {
                     }
                     if events.LinkClicked {
                         sinty.Launch(
-                            gtk.WindowFromNullable(nullPointer()),
+                            sit.WindowFromNullable(nullPointer()),
                             held.screen.ClickedLink()
                         )
                     }
@@ -581,7 +590,7 @@ fn contextMenu(&a app, message String) void {
         }
         None: {}
     }
-    const menu = sinty.NewContextMenu(gtk.WidgetFrom(anchor, false))
+    const menu = sinty.NewContextMenu(sit.WidgetFrom(anchor, false))
     const x = i32.From(parseNumber(parts.At(1), 0)) else {
         return
     }
@@ -807,7 +816,7 @@ fn deleteSsh(&a app, id String) void {
 
 fn showSshPopover(&a app, anchor *void) void {
     var popover = sinty.NewListPopover(
-        gtk.WidgetFrom(anchor, false),
+        sit.WidgetFrom(anchor, false),
         "SSH Sessions",
         "New SSH Session",
         a.emitter,
@@ -840,7 +849,7 @@ fn showSshPopover(&a app, anchor *void) void {
 
 fn showBloomPopover(&a app, anchor *void) void {
     var popover = sinty.NewListPopover(
-        gtk.WidgetFrom(anchor, false),
+        sit.WidgetFrom(anchor, false),
         "Blooms",
         "New Bloom",
         a.emitter,
@@ -983,7 +992,7 @@ fn toggleCheatsheet(&a app) void {
     if isNull(overlay) return
     a.cheat.Load()
     const panel = sinty.NewFloatingPanel(
-        gtk.OverlayFrom(overlay, false),
+        sit.OverlayFrom(overlay, false),
         a.emitter,
         cheatCloseCode()
     )
@@ -992,13 +1001,13 @@ fn toggleCheatsheet(&a app) void {
     const emitter = a.emitter
     const content = cheatContent(&a.cheat, emitter)
     panel.SetContent(content)
-    const shown = gtk.WidgetFrom(overlay, false)
+    const shown = sit.WidgetFrom(overlay, false)
     const width = clamped(shown.GetWidth() - 24, 260, 380)
     const height = clamped(shown.GetHeight() - 24, 280, 560)
     panel.SetSize(width, height)
     panel.Place(clamped(shown.GetWidth() - width - 12, 0, width), 12)
     a.cheat.panelRoot = panel.Root.Pointer()
-    discard gtk.WidgetFrom(a.cheat.search, false).GrabFocus()
+    discard sit.WidgetFrom(a.cheat.search, false).GrabFocus()
 }
 
 
@@ -1006,11 +1015,11 @@ fn closeCheatsheet(&a app) void {
     const root = a.cheat.panelRoot
     a.cheat.panelRoot = nullPointer()
     if !isNull(root) {
-        const shown = gtk.WidgetFrom(root, false)
+        const shown = sit.WidgetFrom(root, false)
         const parent = shown.GetParent()
         match parent {
             Some(found): {
-                gtk.OverlayFrom(found.Pointer(), false).RemoveOverlay(shown)
+                sit.OverlayFrom(found.Pointer(), false).RemoveOverlay(shown)
             }
             None: {}
         }
@@ -1186,13 +1195,17 @@ fn showMain(&a app) void {
     buildMain(&a)
 }
 
-fn buildMain(&a app) void {
+fn newMainFlower(&a app) String {
     const made = newFlower(a.application, a.emitter, true, "Leafs")
     a.mainId = text.Copy(made.id)
     a.putFlower($made)
     a.flowerOrder = a.flowerOrder.WithAt(0, text.Copy(a.mainId))
-    const main = text.Copy(a.mainId)
     addMainKeys(&a)
+    text.Copy(a.mainId)
+}
+
+fn buildMain(&a app) void {
+    const main = newMainFlower(&a)
     if a.hostShell {
         mainWindow(&a).SetTitle("Host Shell")
         insertLeafAfter(&a, "", "", "", emptyList())
@@ -1243,7 +1256,7 @@ fn shiftedKey(lower u32) u64 {
 
 fn addMainKeys(&a app) void {
     const window = mainWindow(&a)
-    const keys = gtk.NewEventControllerKey()
+    const keys = sit.NewEventControllerKey()
     keys.SetPropagationPhase(.Capture)
     const emitter = a.emitter
     const copying = a.copyAction

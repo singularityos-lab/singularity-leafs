@@ -1,14 +1,14 @@
 package leafs
 
-import std.text
 import linux
 import reals
-import vt.gtk as terminal
+import sinty
+import sit
 import sit.glib
 import sit.gobject
-import sit.gtk
+import std.text
 import texts
-import sinty
+import vt.sit as terminal
 
 fn pauseButtonSize() f64 {
     72.0
@@ -85,6 +85,7 @@ struct leaf {
     lastOutput i64
     movedLine String
     movedPaused bool
+    movedTyped bool
     moving bool
 
     // Tells whether the terminal has the keyboard focus.
@@ -164,7 +165,7 @@ struct leaf {
             fn() bool capture(emitter, pointer) {
                 emitter.EmitWith(
                     paneSnapshotCode(),
-                    gtk.WidgetFrom(pointer, false)
+                    sit.WidgetFrom(pointer, false)
                 )
                 false
             }
@@ -183,7 +184,7 @@ struct leaf {
             fn() bool capture(emitter, pointer) {
                 emitter.EmitWith(
                     paneSettleCode(),
-                    gtk.WidgetFrom(pointer, false)
+                    sit.WidgetFrom(pointer, false)
                 )
                 false
             }

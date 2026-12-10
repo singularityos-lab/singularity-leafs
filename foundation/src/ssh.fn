@@ -1,11 +1,11 @@
 package leafs
 
-import std.text
 import reals
-import sit.glib
-import sit.gtk
-import texts
 import sinty
+import sit
+import sit.glib
+import std.text
+import texts
 
 struct sshSession {
     id String
@@ -91,7 +91,7 @@ fn sshSubtitle(session sshSession) String {
 }
 
 fn sshDialog(
-    parent gtk.Window,
+    parent sit.Window,
     existing Option<sshSession>,
     emitter sinty.Emitter
 ) void {
@@ -161,7 +161,7 @@ fn sshDialog(
                         sshSaveCode(),
                         sinty.NewTextItem(sshJson(found))
                     )
-                    gtk.WindowFrom(window, false).Destroy()
+                    sit.WindowFrom(window, false).Destroy()
                 }
                 None: {}
             }
@@ -193,7 +193,7 @@ struct sshFields {
             id = saved
             name = name
             host = host
-            port = reals.Whole(gtk.SpinButtonFrom(self.port, false).GetValue())
+            port = reals.Whole(sit.SpinButtonFrom(self.port, false).GetValue())
             user = user
             password = entryText(self.password)
             keyPath = texts.TrimSpace(entryText(self.key))

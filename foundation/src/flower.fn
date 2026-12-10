@@ -1,18 +1,18 @@
 package leafs
 
-import std.text
 import reals
-import sit.glib
-import sit.gtk
-import texts
 import sinty
+import sit
+import sit.glib
+import std.text
+import texts
 
 // Holds one window of Leafs: the main one or a flower.
 struct flower {
     id String
     window sinty.ContentWindow
-    box gtk.Box
-    overlay gtk.Overlay
+    box sit.Box
+    overlay sit.Overlay
     cells texts.List
     layout sinty.TileTree
     hasLayout bool
@@ -91,10 +91,10 @@ fn newFlower(
     const id = glib.UuidStringRandom()
     made.Window.SetName(id)
     sinty.AddWindowControls(made.Window)
-    const box = gtk.NewBox(.Horizontal, 0)
+    const box = sit.NewBox(.Horizontal, 0)
     box.SetHexpand(true)
     box.SetVexpand(true)
-    const overlay = gtk.NewOverlay()
+    const overlay = sit.NewOverlay()
     overlay.SetHexpand(true)
     overlay.SetVexpand(true)
     overlay.SetChild(box)
@@ -111,7 +111,7 @@ fn newFlower(
     }
 }
 
-fn detachFromParent(widget gtk.Widget, box gtk.Box) void {
+fn detachFromParent(widget sit.Widget, box sit.Box) void {
     const parent = widget.GetParent()
     match parent {
         Some(found): {
@@ -119,13 +119,13 @@ fn detachFromParent(widget gtk.Widget, box gtk.Box) void {
                 box.Remove(widget)
                 return
             }
-            const paned = gtk.PanedFrom(found.Pointer(), false)
+            const paned = sit.PanedFrom(found.Pointer(), false)
             if isSame(paned.GetStartChild(), widget) {
-                paned.SetStartChild(gtk.WidgetFromNullable(nullPointer()))
+                paned.SetStartChild(sit.WidgetFromNullable(nullPointer()))
                 return
             }
             if isSame(paned.GetEndChild(), widget) {
-                paned.SetEndChild(gtk.WidgetFromNullable(nullPointer()))
+                paned.SetEndChild(sit.WidgetFromNullable(nullPointer()))
                 return
             }
             widget.Unparent()
@@ -134,7 +134,7 @@ fn detachFromParent(widget gtk.Widget, box gtk.Box) void {
     }
 }
 
-fn isSame(found Option<gtk.Widget>, widget gtk.Widget) bool {
+fn isSame(found Option<sit.Widget>, widget sit.Widget) bool {
     match found {
         Some(child): {
             return child.Pointer() == widget.Pointer()

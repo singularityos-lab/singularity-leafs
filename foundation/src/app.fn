@@ -1,15 +1,15 @@
 package leafs
 
-import std.collections
-import std.text
+import sinty
+import sit
 import sit.gio
 import sit.glib
-import sit.gtk
+import std.collections
+import std.text
 import texts
-import sinty
 
 // Holds the whole application: windows, cells, leaves and services.
-struct app {
+struct app implements sinty.Migratable<app> {
     emitter sinty.Emitter
     application sinty.Application
     settings gio.Settings
@@ -40,6 +40,11 @@ struct app {
     bloomEntries texts.List
     agent sinty.AppAgent
     runs own collections.Queue<own pendingRun>
+    arriving Option<sinty.Variant>
+    arrival Option<sinty.Variant>
+    waitCode u64
+    waitFlower String
+    waitDeadline i64
     quit bool
 
     fn takeLeaf(&self, id String) Option<own leaf> {

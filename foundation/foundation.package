@@ -3,17 +3,18 @@ name leafs
 version 0.1.0
 language 1
 fcs strict
+target linux
 source src
-dependency sinty 0.1.0 path ../../libsinty/sinty
-dependency sinty.keychain 0.1.0 path ../../libsinty/keychain
-dependency vt 0.1.0 path ../../foundation-vt/vt
-dependency vt.gtk 0.1.0 path ../../foundation-vt/gtk
+dependency sinty ^0.1.1 registry foundation
+dependency sinty.keychain ^0.1.0 registry foundation
+dependency vt ^0.1.0 registry foundation
+dependency vt.sit ^0.1.0 registry foundation
 dependency linux ^0.2.7 registry foundation
-dependency sit.glib 0.1.0 path ../../sit/foundation/glib
-dependency sit.gobject 0.1.0 path ../../sit/foundation/gobject
-dependency sit.gio 0.1.0 path ../../sit/foundation/gio
-dependency sit.gdk 0.1.0 path ../../sit/foundation/gdk
-dependency sit.gtk 0.1.0 path ../../sit/foundation/gtk
+dependency sit.glib ^0.1.0 registry foundation
+dependency sit.gobject ^0.1.0 registry foundation
+dependency sit.gio ^0.1.0 registry foundation
+dependency sit.display ^0.1.0 registry foundation
+dependency sit ^0.1.4 registry foundation
 dependency texts ^0.1.13 registry foundation
 dependency reals ^0.1.4 registry foundation
 native_source native/embed.c

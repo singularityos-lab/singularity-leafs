@@ -1,14 +1,14 @@
 package leafs
 
-import std.collections
-import std.text
+import sinty
+import sit
 import sit.gio
 import sit.glib
 import sit.gobject
-import sit.gtk
+import std.collections
+import std.text
 import texts
-import vt.gtk as terminal
-import sinty
+import vt.sit as terminal
 
 fn applicationId() String {
     "dev.sinty.leafs"
@@ -122,21 +122,20 @@ fn addAppActions(&a app) void {
     discard a.application.AddAction("zoom-reset", zoomResetCode())
     discard a.application.AddAction("cheatsheet", cheatsheetCode())
     discard a.application.AddAction("quit", quitCode())
-    a.application.SetAccels("app.new-leaf", listOf("<Control><Shift>n"))
-    a.application.SetAccels("app.new-tab", listOf("<Control><Shift>t"))
-    a.application.SetAccels("app.new-bloom", listOf("<Control><Shift>b"))
-    a.application.SetAccels("app.copy", listOf("<Control><Shift>c"))
-    a.application.SetAccels("app.paste", listOf("<Control><Shift>v"))
-    a.application.SetAccels("app.settings", listOf("<Control>comma"))
-    var zoomKeys = listOf("<Control>plus")
-    zoomKeys.Append("<Control>equal")
-    a.application.SetAccels("app.zoom-in", zoomKeys)
-    a.application.SetAccels("app.zoom-out", listOf("<Control>minus"))
-    a.application.SetAccels("app.zoom-reset", listOf("<Control>0"))
-    a.application.SetAccels("win.close", listOf("<Control><Shift>w"))
-    a.application.SetAccels("win.fullscreen", listOf("F11"))
-    a.application.SetAccels("app.cheatsheet", listOf("<Control><Shift>h"))
-    a.application.SetAccels("app.quit", listOf("<Control>q"))
+    a.application.SetAccels("app.new-leaf", ["<Control><Shift>n"])
+    a.application.SetAccels("app.new-tab", ["<Control><Shift>t"])
+    a.application.SetAccels("app.new-bloom", ["<Control><Shift>b"])
+    a.application.SetAccels("app.copy", ["<Control><Shift>c"])
+    a.application.SetAccels("app.paste", ["<Control><Shift>v"])
+    a.application.SetAccels("app.settings", ["<Control>comma"])
+    const zoomIn = ["<Control>plus", "<Control>equal"]
+    a.application.SetAccels("app.zoom-in", zoomIn)
+    a.application.SetAccels("app.zoom-out", ["<Control>minus"])
+    a.application.SetAccels("app.zoom-reset", ["<Control>0"])
+    a.application.SetAccels("win.close", ["<Control><Shift>w"])
+    a.application.SetAccels("win.fullscreen", ["F11"])
+    a.application.SetAccels("app.cheatsheet", ["<Control><Shift>h"])
+    a.application.SetAccels("app.quit", ["<Control>q"])
     a.application.SetMenubar(appMenu())
 }
 
@@ -301,7 +300,7 @@ fn handleButtons(&a app, code u64, item gobject.Object) bool {
     if code == paneMenuCode() {
         discard sinty.PopupAppMenu(
             a.application,
-            gtk.WidgetFrom(item.Pointer(), false)
+            sit.WidgetFrom(item.Pointer(), false)
         )
         return true
     }
@@ -517,7 +516,7 @@ fn handleChips(&a app, code u64, item gobject.Object) bool {
 
 fn handleItem(&a app, code u64, item gobject.Object) void {
     if code == windowCloseCode() {
-        windowClosed(&a, gtk.WidgetFrom(item.Pointer(), false).GetName())
+        windowClosed(&a, sit.WidgetFrom(item.Pointer(), false).GetName())
         return
     }
     if code == commandLineCode() {
@@ -650,6 +649,11 @@ fn newApp(
         bloomEntries = texts.NewList()
         agent = sinty.NewAppAgent(application)
         runs = collections.NewQueue<own pendingRun>()
+        arriving = .None
+        arrival = .None
+        waitCode = 0
+        waitFlower = ""
+        waitDeadline = 0
         quit = false
     }
 }
@@ -738,6 +742,16 @@ fn run(
         emitter,
         agentCallCode()
     )
+    const moves = sinty.ExportMigration(
+        application,
+        emitter,
+        migrationCallCode()
+    )
+    var migration = sinty.NewMigrationService<app>(
+        application,
+        emitter,
+        migrationCallCode()
+    )
     watchLook(settings, emitter)
     runtime.NotifyThemeChanges(themeChangedCode())
     syncWindowChrome(runtime, &state)
@@ -748,6 +762,14 @@ fn run(
             Some(event): {
                 var taken = $event
                 const item = replace taken.Item with .None
+                if migration.Owns(taken.Code) {
+                    discard migration.Handle(&state, taken.Code, item)
+                    continue
+                }
+                if taken.Code == moveTickCode() {
+                    moveTick(&state)
+                    continue
+                }
                 handle(runtime, &state, taken.Code, item)
             }
             None: {
@@ -758,7 +780,19 @@ fn run(
     shutdown(&state)
     release(search)
     release(agent)
+    releaseMoves(moves)
     0
+}
+
+fn releaseMoves(exported Result<own sinty.MigrationExport, String>) void {
+    match exported {
+        Ok(held): {
+            discard held
+        }
+        Err(error): {
+            discard error
+        }
+    }
 }
 
 fn release(exported Result<own sinty.Export, String>) void {

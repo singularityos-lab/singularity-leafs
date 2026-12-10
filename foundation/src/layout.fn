@@ -1,12 +1,12 @@
 package leafs
 
+import reals
+import sinty
+import sit
+import sit.glib
 import std.collections
 import std.text
-import reals
-import sit.glib
-import sit.gtk
 import texts
-import sinty
 
 fn cellRootPointer(&cells collections.Queue<own cell>, id String) *void {
     var found = nullPointer()
@@ -42,12 +42,12 @@ fn positionRatio(tree sinty.TileTree, node i32) f64 {
     reals.Of(i64.From(first)) / reals.Of(i64.From(total))
 }
 
-fn applyRatioLater(paned gtk.Paned, horizontal bool, ratio f64) void {
+fn applyRatioLater(paned sit.Paned, horizontal bool, ratio f64) void {
     const pointer = paned.Pointer()
     discard glib.IdleAddFull(
         200,
         fn() bool capture(pointer, horizontal, ratio) {
-            const shown = gtk.PanedFrom(pointer, false)
+            const shown = sit.PanedFrom(pointer, false)
             var size = shown.GetHeight()
             if horizontal {
                 size = shown.GetWidth()
@@ -66,21 +66,21 @@ fn buildTiled(
     node i32,
     width i32,
     height i32
-) gtk.Widget {
+) sit.Widget {
     if tree.IsTile(node) {
         const pointer = cellRootPointer(&cells, tree.Tile(node))
         if isNull(pointer) {
-            const filler = gtk.NewBox(.Vertical, 0)
-            return gtk.WidgetFrom(filler.Pointer(), false)
+            const filler = sit.NewBox(.Vertical, 0)
+            return sit.WidgetFrom(filler.Pointer(), false)
         }
-        return gtk.WidgetFrom(pointer, false)
+        return sit.WidgetFrom(pointer, false)
     }
     const horizontal = tree.Horizontal(node)
-    var orientation gtk.Orientation = .Vertical
+    var orientation sit.Orientation = .Vertical
     if horizontal {
         orientation = .Horizontal
     }
-    const paned = gtk.NewPaned(orientation)
+    const paned = sit.NewPaned(orientation)
     paned.AddCssClass("leaf-paned")
     paned.SetResizeStartChild(true)
     paned.SetResizeEndChild(true)
@@ -103,18 +103,18 @@ fn buildTiled(
             const right = tree.Second(node)
             paned.SetStartChild(buildTiled(&cells, tree, left, first, height))
             paned.SetEndChild(buildTiled(&cells, tree, right, second, height))
-            return gtk.WidgetFrom(paned.Pointer(), false)
+            return sit.WidgetFrom(paned.Pointer(), false)
         }
         const top = tree.First(node)
         const bottom = tree.Second(node)
         paned.SetStartChild(buildTiled(&cells, tree, top, width, first))
         paned.SetEndChild(buildTiled(&cells, tree, bottom, width, second))
-        return gtk.WidgetFrom(paned.Pointer(), false)
+        return sit.WidgetFrom(paned.Pointer(), false)
     }
     paned.SetStartChild(buildTiled(&cells, tree, tree.First(node), 0, 0))
     paned.SetEndChild(buildTiled(&cells, tree, tree.Second(node), 0, 0))
     applyRatioLater(paned, horizontal, ratio)
-    gtk.WidgetFrom(paned.Pointer(), false)
+    sit.WidgetFrom(paned.Pointer(), false)
 }
 
 fn writeLayout(tree sinty.TileTree, node i32, cells texts.List) String {

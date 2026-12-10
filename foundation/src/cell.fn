@@ -1,23 +1,23 @@
 package leafs
 
-import std.text
-import sit.glib
-import sit.gtk
-import texts
 import sinty
+import sit
+import sit.glib
+import std.text
+import texts
 
 // Holds one tile of a window: tabs of leaves, with chips to switch
 // between them when there are more than one.
 struct cell {
     id String
     flower String
-    root gtk.Box
-    stack gtk.Stack
+    root sit.Box
+    stack sit.Stack
     chips sinty.ChipBar
     leaves texts.List
 
     // Adds a leaf after the others.
-    fn Add(&self, id String, page gtk.Box, title String, activate bool) void {
+    fn Add(&self, id String, page sit.Box, title String, activate bool) void {
         self.leaves.Append(text.Copy(id))
         discard self.stack.AddNamed(page, id)
         self.chips.Add(id, title)
@@ -28,7 +28,7 @@ struct cell {
     }
 
     // Takes a leaf out.
-    fn Remove(&self, id String, page gtk.Box) void {
+    fn Remove(&self, id String, page sit.Box) void {
         self.leaves = self.leaves.Without(id)
         self.chips.Remove(id)
         self.stack.Remove(page)
@@ -79,12 +79,12 @@ struct cell {
 }
 
 fn newCell(flower String, emitter sinty.Emitter) own cell {
-    const root = gtk.NewBox(.Vertical, 0)
+    const root = sit.NewBox(.Vertical, 0)
     root.SetHexpand(true)
     root.SetVexpand(true)
     const id = glib.UuidStringRandom()
     root.SetName(id)
-    const stack = gtk.NewStack()
+    const stack = sit.NewStack()
     stack.SetHexpand(true)
     stack.SetVexpand(true)
     root.Append(stack)

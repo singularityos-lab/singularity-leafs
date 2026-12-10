@@ -1,7 +1,7 @@
 package leafs
 
-import sit.glib
 import sinty
+import sit.glib
 
 extern c fn embeddedData(which i32) *const u8 as leafs_embedded_data
 

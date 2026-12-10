@@ -1,13 +1,13 @@
 package leafs
 
-import std.text
 import reals
-import vt.gtk as terminal
+import sinty
+import sit
 import sit.glib
 import sit.gobject
-import sit.gtk
+import std.text
 import texts
-import sinty
+import vt.sit as terminal
 
 fn tileKind() String {
     "LeafTile"
@@ -22,6 +22,7 @@ struct leafSpec {
     hostShell bool
     flower String
     cell String
+    moved String
 }
 
 // Holds the font and colours of the terminals.
@@ -35,7 +36,7 @@ struct terminalLook {
 }
 
 fn emitFrom(emitter sinty.Emitter, code u64, pointer *void) void {
-    emitter.EmitWith(code, gtk.WidgetFrom(pointer, false))
+    emitter.EmitWith(code, sit.WidgetFrom(pointer, false))
 }
 
 fn paneButton(
@@ -44,7 +45,7 @@ fn paneButton(
     id String,
     emitter sinty.Emitter,
     code u64
-) gtk.Button {
+) sit.Button {
     const button = sinty.NewBubbleButton(icon, tooltip)
     button.SetName(id)
     const pointer = button.Pointer()
@@ -77,7 +78,7 @@ fn addMenuButton(
     id String,
     root *void,
     emitter sinty.Emitter
-) gtk.Button {
+) sit.Button {
     const button = sinty.NewBubbleButton(
         "list-add-symbolic",
         "New leaf / tab"
@@ -86,7 +87,7 @@ fn addMenuButton(
     discard button.ConnectClicked(
         fn() void capture(anchor, root, emitter) {
             const menu = sinty.NewContextMenu(
-                gtk.WidgetFrom(anchor, false)
+                sit.WidgetFrom(anchor, false)
             )
             menu.PointAt(0, 0)
             menuItem(
@@ -129,13 +130,13 @@ fn addMenuButton(
     button
 }
 
-fn closeMenuButton(root *void, emitter sinty.Emitter) gtk.Button {
+fn closeMenuButton(root *void, emitter sinty.Emitter) sit.Button {
     const button = sinty.NewBubbleButton("window-close-symbolic", "Close")
     const anchor = button.Pointer()
     discard button.ConnectClicked(
         fn() void capture(anchor, root, emitter) {
             const menu = sinty.NewContextMenu(
-                gtk.WidgetFrom(anchor, false)
+                sit.WidgetFrom(anchor, false)
             )
             menu.PointAt(0, 0)
             menuItem(
@@ -161,7 +162,7 @@ fn closeMenuButton(root *void, emitter sinty.Emitter) gtk.Button {
     button
 }
 
-fn gripButton() gtk.Button {
+fn gripButton() sit.Button {
     const button = sinty.NewBubbleButton(
         "list-drag-handle-symbolic",
         "Drag Window"
@@ -171,7 +172,7 @@ fn gripButton() gtk.Button {
     button
 }
 
-fn tileDragButton(id String) gtk.Button {
+fn tileDragButton(id String) sit.Button {
     const button = sinty.NewBubbleButton(
         "leaf-tile-drag-symbolic",
         "Move Tile"
@@ -279,7 +280,7 @@ fn drawPauseButton(canvas sinty.Canvas, width i32, height i32) void {
     canvas.Fill()
 }
 
-fn dropOverlay(zone glib.CellRef, accent glib.CellRef) gtk.Widget {
+fn dropOverlay(zone glib.CellRef, accent glib.CellRef) sit.Widget {
     const area = sinty.NewDrawingArea(
         fn(canvas sinty.Canvas, width i32, height i32) void capture(
             zone,
@@ -295,7 +296,7 @@ fn dropOverlay(zone glib.CellRef, accent glib.CellRef) gtk.Widget {
     area
 }
 
-fn pauseOverlay(root *void, emitter sinty.Emitter) gtk.Widget {
+fn pauseOverlay(root *void, emitter sinty.Emitter) sit.Widget {
     const area = sinty.NewDrawingArea(
         fn(canvas sinty.Canvas, width i32, height i32) void {
             drawPauseButton(canvas, width, height)
@@ -305,12 +306,12 @@ fn pauseOverlay(root *void, emitter sinty.Emitter) gtk.Widget {
     area.SetVexpand(true)
     area.SetVisible(false)
     area.SetCursorFromName("pointer")
-    const click = gtk.NewGestureClick()
+    const click = sit.NewGestureClick()
     const pointer = area.Pointer()
     discard click.ConnectReleased(
         fn(count i32, x f64, y f64) void capture(pointer, root, emitter) {
             discard count
-            const shown = gtk.WidgetFrom(pointer, false)
+            const shown = sit.WidgetFrom(pointer, false)
             const cx = reals.Of(i64.From(shown.GetWidth())) / 2.0
             const cy = reals.Of(i64.From(shown.GetHeight())) / 2.0
             const r = pauseButtonSize() / 2.0
@@ -323,7 +324,7 @@ fn pauseOverlay(root *void, emitter sinty.Emitter) gtk.Widget {
 }
 
 fn attachTileTarget(
-    root gtk.Box,
+    root sit.Box,
     id String,
     zone glib.CellRef,
     overlay *void,
@@ -335,7 +336,7 @@ fn attachTileTarget(
         root,
         tileKind(),
         fn(x f64, y f64) void capture(pointer, zone, overlay) {
-            const shown = gtk.WidgetFrom(pointer, false)
+            const shown = sit.WidgetFrom(pointer, false)
             const found = sinty.TileZoneAt(
                 x,
                 y,
@@ -343,12 +344,12 @@ fn attachTileTarget(
                 reals.Of(i64.From(shown.GetHeight()))
             )
             zone.Set(zoneNumber(found))
-            const area = gtk.WidgetFrom(overlay, false)
+            const area = sit.WidgetFrom(overlay, false)
             area.SetVisible(true)
             area.QueueDraw()
         },
         fn() void capture(overlay) {
-            gtk.WidgetFrom(overlay, false).SetVisible(false)
+            sit.WidgetFrom(overlay, false).SetVisible(false)
         },
         fn(payload String, x f64, y f64) bool capture(
             pointer,
@@ -356,9 +357,9 @@ fn attachTileTarget(
             $leafId,
             emitter
         ) {
-            gtk.WidgetFrom(overlay, false).SetVisible(false)
+            sit.WidgetFrom(overlay, false).SetVisible(false)
             if payload == leafId return false
-            const shown = gtk.WidgetFrom(pointer, false)
+            const shown = sit.WidgetFrom(pointer, false)
             const found = sinty.TileZoneAt(
                 x,
                 y,
@@ -377,11 +378,11 @@ fn attachTileTarget(
 }
 
 fn attachContextMenu(
-    content gtk.Widget,
+    content sit.Widget,
     id String,
     emitter sinty.Emitter
 ) void {
-    const click = gtk.NewGestureClick()
+    const click = sit.NewGestureClick()
     click.SetButton(3)
     const leafId = text.Copy(id)
     discard click.ConnectPressed(
@@ -535,7 +536,10 @@ fn newLeaf(
         return .Err(error)
     }
     var screen = $created
-    const context = previousContext(spec.id)
+    var context = text.Copy(spec.moved)
+    if context == "" {
+        context = previousContext(spec.id)
+    }
     if context != "" {
         screen.Feed(context)
     }
@@ -562,6 +566,7 @@ fn newLeaf(
         lastOutput = 0
         movedLine = ""
         movedPaused = false
+        movedTyped = false
         moving = false
     }
     made.ApplySettings(look)
@@ -569,21 +574,21 @@ fn newLeaf(
 }
 
 struct paneParts {
-    root gtk.Box
-    pause gtk.Button
-    paused gtk.Widget
-    drop gtk.Widget
-    menu gtk.Button
+    root sit.Box
+    pause sit.Button
+    paused sit.Widget
+    drop sit.Widget
+    menu sit.Button
 }
 
 fn buildPane(
     id String,
-    content gtk.Widget,
+    content sit.Widget,
     zone glib.CellRef,
     accent glib.CellRef,
     emitter sinty.Emitter
 ) paneParts {
-    const root = gtk.NewBox(.Vertical, 0)
+    const root = sit.NewBox(.Vertical, 0)
     root.SetHexpand(true)
     root.SetVexpand(true)
     root.SetName(id)
@@ -639,7 +644,7 @@ fn buildPane(
         )
     )
     controls.Add(closeMenuButton(pointer, emitter))
-    const layers = gtk.NewOverlay()
+    const layers = sit.NewOverlay()
     layers.SetHexpand(true)
     layers.SetVexpand(true)
     layers.SetChild(controls.Root)

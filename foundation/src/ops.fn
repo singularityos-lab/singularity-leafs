@@ -1,10 +1,10 @@
 package leafs
 
-import std.text
-import sit.glib
-import sit.gtk
-import texts
 import sinty
+import sit
+import sit.glib
+import std.text
+import texts
 
 fn insertAfter(list texts.List, after String, value String) texts.List {
     const index = list.Find(after)
@@ -54,6 +54,8 @@ fn newLeafIn(
     if leafId == "" {
         leafId = glib.UuidStringRandom()
     }
+    const arrival = replace a.arrival with .None
+    const moved = arrivalScreen(arrival, leafId)
     const spec = leafSpec {
         id = text.Copy(leafId)
         directory = text.Copy(directory)
@@ -62,28 +64,30 @@ fn newLeafIn(
         hostShell = a.hostShell
         flower = text.Copy(flower)
         cell = text.Copy(cell)
+        moved = text.Copy(moved)
     }
     const made = newLeaf(spec, look(&a), a.accent.Ref(), a.emitter) else error {
         discard error
         return ""
     }
     var held = $made
+    held.Arrive(arrival)
     held.pane.menu.SetVisible(a.menuInWindow)
     a.putLeaf($held)
     leafId
 }
 
-fn leafPage(&a app, id String) gtk.Box {
+fn leafPage(&a app, id String) sit.Box {
     const found = a.takeLeaf(id)
     match found {
         Some(item): {
             var held = $item
-            const page = gtk.BoxFrom(held.pane.root.Pointer(), false)
+            const page = sit.BoxFrom(held.pane.root.Pointer(), false)
             a.putLeaf($held)
             return page
         }
         None: {
-            return gtk.NewBox(.Vertical, 0)
+            return sit.NewBox(.Vertical, 0)
         }
     }
 }
@@ -468,13 +472,13 @@ fn rebuild(&a app, flower String) void {
     }
 }
 
-fn detachCells(&a app, cells texts.List, box gtk.Box) void {
+fn detachCells(&a app, cells texts.List, box sit.Box) void {
     var index = 0
     while index < cells.Len() {
         const pointer = cellRootPointer(&a.cells, cells.At(index))
         index += 1
         if isNull(pointer) continue
-        detachFromParent(gtk.WidgetFrom(pointer, false), box)
+        detachFromParent(sit.WidgetFrom(pointer, false), box)
     }
 }
 

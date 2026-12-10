@@ -1,11 +1,11 @@
 package leafs
 
-import std.text
-import sit.glib
-import sit.gtk
-import sit.pango
-import texts
 import sinty
+import sit
+import sit.glib
+import sit.pango
+import std.text
+import texts
 
 fn tldrSource() String {
     "tldr"
@@ -137,8 +137,8 @@ struct cheatState {
     target String
     panelRoot *void
     search *void
-    list gtk.ListBox
-    stack gtk.Stack
+    list sit.ListBox
+    stack sit.Stack
     rows texts.List
     query String
 
@@ -253,8 +253,8 @@ fn newCheatState() cheatState {
         target = ""
         panelRoot = nullPointer()
         search = nullPointer()
-        list = gtk.NewListBox()
-        stack = gtk.NewStack()
+        list = sit.NewListBox()
+        stack = sit.NewStack()
         rows = texts.NewList()
         query = ""
     }
@@ -385,8 +385,8 @@ fn cheatRank(terms texts.List, name String) i32 {
     2
 }
 
-fn cheatHeader(title String, summary String, first bool, page bool) gtk.Box {
-    const box = gtk.NewBox(.Vertical, 2)
+fn cheatHeader(title String, summary String, first bool, page bool) sit.Box {
+    const box = sit.NewBox(.Vertical, 2)
     var top = 14
     if first {
         top = 4
@@ -395,7 +395,7 @@ fn cheatHeader(title String, summary String, first bool, page bool) gtk.Box {
     box.SetMarginBottom(2)
     box.SetMarginStart(12)
     box.SetMarginEnd(12)
-    const label = gtk.NewLabel(title)
+    const label = sit.NewLabel(title)
     label.SetXalign(0.0)
     label.AddCssClass("heading")
     if page {
@@ -403,7 +403,7 @@ fn cheatHeader(title String, summary String, first bool, page bool) gtk.Box {
     }
     box.Append(label)
     if page && summary != "" {
-        const detail = gtk.NewLabel(summary)
+        const detail = sit.NewLabel(summary)
         detail.SetXalign(0.0)
         detail.SetWrap(true)
         detail.AddCssClass("caption")
@@ -412,17 +412,17 @@ fn cheatHeader(title String, summary String, first bool, page bool) gtk.Box {
     box
 }
 
-fn exampleRow(description String, command String, index i32) gtk.ListBoxRow {
-    const row = gtk.NewListBoxRow()
+fn exampleRow(description String, command String, index i32) sit.ListBoxRow {
+    const row = sit.NewListBoxRow()
     row.SetName(decimal(i64.From(index)))
     row.SetActivatable(true)
-    const box = gtk.NewBox(.Vertical, 2)
+    const box = sit.NewBox(.Vertical, 2)
     box.SetMarginTop(6)
     box.SetMarginBottom(6)
     box.SetMarginStart(12)
     box.SetMarginEnd(12)
     if description != "" {
-        const detail = gtk.NewLabel(description)
+        const detail = sit.NewLabel(description)
         detail.SetXalign(0.0)
         detail.SetWrap(true)
         detail.SetWrapMode(pango.WrapMode.WordChar)
@@ -430,7 +430,7 @@ fn exampleRow(description String, command String, index i32) gtk.ListBoxRow {
         detail.AddCssClass("dim-label")
         box.Append(detail)
     }
-    const code = gtk.NewLabel("")
+    const code = sit.NewLabel("")
     code.SetUseMarkup(true)
     code.SetMarkup(placeholderMarkup(command))
     code.SetXalign(0.0)
@@ -443,20 +443,20 @@ fn exampleRow(description String, command String, index i32) gtk.ListBoxRow {
     row
 }
 
-fn shortcutWidget(keys String, description String) gtk.ListBoxRow {
-    const row = gtk.NewListBoxRow()
+fn shortcutWidget(keys String, description String) sit.ListBoxRow {
+    const row = sit.NewListBoxRow()
     row.SetActivatable(false)
-    const box = gtk.NewBox(.Horizontal, 12)
+    const box = sit.NewBox(.Horizontal, 12)
     box.SetMarginTop(6)
     box.SetMarginBottom(6)
     box.SetMarginStart(12)
     box.SetMarginEnd(12)
-    const detail = gtk.NewLabel(description)
+    const detail = sit.NewLabel(description)
     detail.SetXalign(0.0)
     detail.SetHexpand(true)
     detail.SetWrap(true)
     box.Append(detail)
-    const shown = gtk.NewLabel(keys)
+    const shown = sit.NewLabel(keys)
     shown.AddCssClass("leafs-cheat-keys")
     shown.SetValign(.Center)
     box.Append(shown)
@@ -465,8 +465,8 @@ fn shortcutWidget(keys String, description String) gtk.ListBoxRow {
 }
 
 
-fn headerRow(child gtk.Box) gtk.ListBoxRow {
-    const row = gtk.NewListBoxRow()
+fn headerRow(child sit.Box) sit.ListBoxRow {
+    const row = sit.NewListBoxRow()
     row.AddCssClass("leafs-cheat-header")
     row.SetActivatable(false)
     row.SetSelectable(false)
@@ -561,20 +561,20 @@ fn fillCheatShortcuts(
     }
 }
 
-fn cheatContent(&state cheatState, emitter sinty.Emitter) gtk.Box {
-    const root = gtk.NewBox(.Vertical, 8)
+fn cheatContent(&state cheatState, emitter sinty.Emitter) sit.Box {
+    const root = sit.NewBox(.Vertical, 8)
     root.AddCssClass("leafs-cheatsheet")
     root.SetMarginTop(40)
     root.SetMarginStart(8)
     root.SetMarginEnd(8)
     root.SetMarginBottom(8)
     const field = sinty.NewSearchEntry("Search commands and shortcuts")
-    const entry = gtk.SearchEntryFrom(field.Entry.Pointer(), false)
+    const entry = sit.SearchEntryFrom(field.Entry.Pointer(), false)
     state.search = entry.Pointer()
     const typed = entry.Pointer()
     discard entry.ConnectSearchChanged(
         fn() void capture(typed, emitter) {
-            const query = gtk.EditableFrom(typed, false).GetText()
+            const query = sit.EditableFrom(typed, false).GetText()
             emitter.EmitWith(cheatSearchCode(), sinty.NewTextItem(query))
         }
     )
@@ -584,16 +584,16 @@ fn cheatContent(&state cheatState, emitter sinty.Emitter) gtk.Box {
         }
     )
     root.Append(field.Root)
-    const list = gtk.NewListBox()
+    const list = sit.NewListBox()
     list.SetSelectionMode(.None)
     list.AddCssClass("leafs-cheat-list")
     discard list.ConnectRowActivated(
-        fn(row gtk.ListBoxRow) void capture(emitter) {
+        fn(row sit.ListBoxRow) void capture(emitter) {
             emitter.EmitWith(cheatInsertCode(), row)
         }
     )
-    state.list = gtk.ListBoxFrom(list.Pointer(), false)
-    const scroller = gtk.NewScrolledWindow()
+    state.list = sit.ListBoxFrom(list.Pointer(), false)
+    const scroller = sit.NewScrolledWindow()
     scroller.SetPolicy(.Never, .Automatic)
     scroller.SetVexpand(true)
     scroller.SetChild(list)
@@ -603,13 +603,13 @@ fn cheatContent(&state cheatState, emitter sinty.Emitter) gtk.Box {
         "Search by command name or task."
     )
     empty.SetCompact(true)
-    const stack = gtk.NewStack()
+    const stack = sit.NewStack()
     stack.SetVexpand(true)
     discard stack.AddNamed(scroller, "list")
     discard stack.AddNamed(empty.Root, "empty")
-    state.stack = gtk.StackFrom(stack.Pointer(), false)
+    state.stack = sit.StackFrom(stack.Pointer(), false)
     root.Append(stack)
-    const credit = gtk.NewLabel("")
+    const credit = sit.NewLabel("")
     credit.SetWrap(true)
     credit.SetXalign(0.0)
     credit.AddCssClass("caption")
@@ -628,7 +628,7 @@ fn cheatContent(&state cheatState, emitter sinty.Emitter) gtk.Box {
         )
     }
     root.Append(credit)
-    const keys = gtk.NewEventControllerKey()
+    const keys = sit.NewEventControllerKey()
     discard keys.ConnectKeyPressed(
         fn(value u32, code u32, modifiers u32) bool capture(emitter) {
             discard code

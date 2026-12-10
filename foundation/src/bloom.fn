@@ -1,12 +1,12 @@
 package leafs
 
+import sinty
+import sit
+import sit.glib
 import std.json
 import std.text
-import sit.glib
-import sit.gtk
 import texts
-import vt.gtk as terminal
-import sinty
+import vt.sit as terminal
 
 struct bloomView {
     id String
@@ -64,7 +64,7 @@ fn validBlooms(entries texts.List) texts.List {
 }
 
 fn newBloom(
-    overlay gtk.Overlay,
+    overlay sit.Overlay,
     label String,
     command String,
     directory String,
@@ -113,7 +113,7 @@ fn newBloom(
 }
 
 fn bloomDialog(
-    parent gtk.Window,
+    parent sit.Window,
     label String,
     command String,
     replacing i32,
@@ -157,27 +157,27 @@ fn bloomDialog(
                     bloomJson(named, run)
                 )
             )
-            gtk.WindowFrom(window, false).Destroy()
+            sit.WindowFrom(window, false).Destroy()
         }
         )
     )
     dialog.Window.Present()
 }
 
-fn dialogFooter(window *void, $save fn() void) gtk.Box {
-    const footer = gtk.NewBox(.Horizontal, 12)
+fn dialogFooter(window *void, $save fn() void) sit.Box {
+    const footer = sit.NewBox(.Horizontal, 12)
     footer.SetMarginStart(24)
     footer.SetMarginEnd(24)
     footer.SetMarginBottom(24)
     footer.SetHalign(.End)
-    const cancel = gtk.NewButtonWithLabel("Cancel")
+    const cancel = sit.NewButtonWithLabel("Cancel")
     cancel.AddCssClass("flat")
     discard cancel.ConnectClicked(
         fn() void capture(window) {
-            gtk.WindowFrom(window, false).Destroy()
+            sit.WindowFrom(window, false).Destroy()
         }
     )
-    const confirm = gtk.NewButtonWithLabel("Save")
+    const confirm = sit.NewButtonWithLabel("Save")
     confirm.AddCssClass("suggested-action")
     discard confirm.ConnectClicked($save)
     footer.Append(cancel)
@@ -186,5 +186,5 @@ fn dialogFooter(window *void, $save fn() void) gtk.Box {
 }
 
 fn entryText(entry *void) String {
-    gtk.EditableFrom(entry, false).GetText()
+    sit.EditableFrom(entry, false).GetText()
 }
