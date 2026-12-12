@@ -1,8 +1,8 @@
 # List of source files containing translatable strings.
-src/app.vala
-src/leaf_cell.vala
-src/leaf_pane.vala
-src/main.vala
-src/ssh_dialog.vala
-src/ssh_session.vala
-src/window.vala
+legacy/src/app.vala
+legacy/src/leaf_cell.vala
+legacy/src/leaf_pane.vala
+legacy/src/main.vala
+legacy/src/ssh_dialog.vala
+legacy/src/ssh_session.vala
+legacy/src/window.vala

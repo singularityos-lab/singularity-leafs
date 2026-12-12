@@ -1,0 +1,154 @@
+package leafs
+
+import reals
+import sinty
+import sit
+import sit.glib
+import std.text
+import texts
+
+// Holds one window of Leafs: the main one or a flower.
+struct flower {
+    id String
+    window sinty.ContentWindow
+    box sit.Box
+    overlay sit.Overlay
+    cells texts.List
+    layout sinty.TileTree
+    hasLayout bool
+    main bool
+
+    // Returns the layout, making a balanced one when there is none.
+    fn EnsureLayout(&self) bool {
+        if self.hasLayout return true
+        if self.cells.Len() == 0 return false
+        self.layout = sinty.BalancedTileTree(
+            self.cells,
+            firstHorizontal(self.box.GetWidth(), self.box.GetHeight())
+        )
+        self.hasLayout = true
+        true
+    }
+
+    // Forgets the layout, so the next one is balanced again.
+    fn ForgetLayout(&self) void {
+        self.hasLayout = false
+        self.layout = sinty.NewTileTree()
+    }
+
+    // Takes a cell out of the layout.
+    fn RemoveFromLayout(&self, id String) void {
+        if !self.EnsureLayout() return
+        if !self.layout.Remove(id) return
+        if self.layout.IsEmpty() {
+            self.ForgetLayout()
+        }
+    }
+
+    // Puts a cell beside another one in the layout.
+    fn PlaceInLayout(
+        &self,
+        target String,
+        inserted String,
+        zone sinty.TileZone
+    ) void {
+        discard self.EnsureLayout()
+        if !self.hasLayout || self.layout.IsEmpty() {
+            self.layout = sinty.NewTileTree()
+            self.layout.Add(inserted)
+            self.hasLayout = true
+            return
+        }
+        if self.layout.Contains(target) &&
+            self.layout.Split(target, inserted, zone) {
+            return
+        }
+        self.layout = sinty.BalancedTileTree(
+            self.cells,
+            sinty.TileZoneHorizontal(zone)
+        )
+    }
+}
+
+fn firstHorizontal(width i32, height i32) bool {
+    height <= width
+}
+
+fn newFlower(
+    application sinty.Application,
+    emitter sinty.Emitter,
+    main bool,
+    title String
+) own flower {
+    const made = sinty.NewContentWindow(
+        application,
+        title,
+        600,
+        600,
+        emitter,
+        windowCloseCode()
+    )
+    const id = glib.UuidStringRandom()
+    made.Window.SetName(id)
+    sinty.AddWindowControls(made.Window)
+    const box = sit.NewBox(.Horizontal, 0)
+    box.SetHexpand(true)
+    box.SetVexpand(true)
+    const overlay = sit.NewOverlay()
+    overlay.SetHexpand(true)
+    overlay.SetVexpand(true)
+    overlay.SetChild(box)
+    made.Content.Append(overlay)
+    own flower {
+        id = id
+        window = made
+        box = box
+        overlay = overlay
+        cells = texts.NewList()
+        layout = sinty.NewTileTree()
+        hasLayout = false
+        main = main
+    }
+}
+
+fn detachFromParent(widget sit.Widget, box sit.Box) void {
+    const parent = widget.GetParent()
+    match parent {
+        Some(found): {
+            if found.Pointer() == box.Pointer() {
+                box.Remove(widget)
+                return
+            }
+            const paned = sit.PanedFrom(found.Pointer(), false)
+            if isSame(paned.GetStartChild(), widget) {
+                paned.SetStartChild(sit.WidgetFromNullable(nullPointer()))
+                return
+            }
+            if isSame(paned.GetEndChild(), widget) {
+                paned.SetEndChild(sit.WidgetFromNullable(nullPointer()))
+                return
+            }
+            widget.Unparent()
+        }
+        None: {}
+    }
+}
+
+fn isSame(found Option<sit.Widget>, widget sit.Widget) bool {
+    match found {
+        Some(child): {
+            return child.Pointer() == widget.Pointer()
+        }
+        None: {
+            return false
+        }
+    }
+}
+
+fn ratioPosition(span i32, ratio f64) i32 {
+    const placed = reals.Rounded(reals.Of(i64.From(span)) * ratio)
+    const whole = i32.From(reals.Whole(placed)) else {
+        return 0
+    }
+    whole
+}

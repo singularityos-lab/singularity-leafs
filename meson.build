@@ -1,4 +1,4 @@
-project('singularity-leafs', ['vala', 'c'],
+project('singularity-leafs', 'c',
   version: '0.1.0',
   meson_version: '>= 0.59.0'
 )
@@ -6,22 +6,6 @@ project('singularity-leafs', ['vala', 'c'],
 i18n = import('i18n')
 add_project_arguments('-DGETTEXT_PACKAGE="singularity-leafs"', language: 'c')
 subdir('po')
-
-gnome = import('gnome')
-
-gtk_dep            = dependency('sit-1')
-gee_dep            = dependency('gee-0.8')
-vte_dep            = dependency('vte-2.91-gtk4')
-json_dep           = dependency('json-glib-1.0')
-
-libsingularity_dep = dependency('singularity-1.0',
-  fallback: ['libsingularity', 'libsingularity_dep']
-)
-
-if not meson.is_subproject() and libsingularity_dep.type_name() == 'internal'
-  libsingularity_vapi_dir = join_paths(meson.project_build_root(), 'subprojects', 'libsingularity')
-  add_project_arguments(['--vapidir=' + libsingularity_vapi_dir], language: 'vala')
-endif
 
 app_id = 'dev.sinty.leafs'
 app_name = 'Leafs'
@@ -34,60 +18,106 @@ if get_option('develop')
   develop_vala_args = ['--define=DEVEL']
 endif
 
-subdir('ui')
+foundation_binary = get_option('foundation_binary')
 
-resources = gnome.compile_resources(
-  'singularity-leafs-resources',
-  'resources/dev.sinty.leafs.gresource.xml',
-  source_dir: [meson.current_source_dir(), meson.current_build_dir()],
-  dependencies: main_ui
+if get_option('legacy_vala')
+  add_languages('vala', native: false)
+
+  gnome = import('gnome')
+
+  gtk_dep            = dependency('sit-1')
+  gee_dep            = dependency('gee-0.8')
+  vte_dep            = dependency('vte-2.91-gtk4')
+  json_dep           = dependency('json-glib-1.0')
+
+  libsingularity_dep = dependency('singularity-1.0',
+    fallback: ['libsingularity', 'libsingularity_dep']
+  )
+
+  if not meson.is_subproject() and libsingularity_dep.type_name() == 'internal'
+    libsingularity_vapi_dir = join_paths(meson.project_build_root(), 'subprojects', 'libsingularity')
+    add_project_arguments(['--vapidir=' + libsingularity_vapi_dir], language: 'vala')
+  endif
+
+  subdir('ui')
+
+  resources = gnome.compile_resources(
+    'singularity-leafs-resources',
+    'resources/dev.sinty.leafs.gresource.xml',
+    source_dir: [meson.current_source_dir(), meson.current_build_dir()],
+    dependencies: main_ui
+  )
+
+  executable('singularity-leafs',
+    [
+      'legacy/src/main.vala',
+      'legacy/src/ssh_session.vala',
+      'legacy/src/ssh_dialog.vala',
+      'legacy/src/leaf_pane.vala',
+      'legacy/src/leaf_terminal.vala',
+      'legacy/src/leaf_screen.vala',
+      'legacy/src/leaf_cell.vala',
+      'legacy/src/leaf_layout.vala',
+      'legacy/src/bloom.vala',
+      'legacy/src/host_shell.vala',
+      'legacy/src/bloom_dialog.vala',
+      'legacy/src/window.vala',
+      'legacy/src/app.vala',
+      'legacy/src/agent_intents.vala',
+      'legacy/src/search_provider.vala',
+      'legacy/src/cheatsheet.vala',
+      'legacy/src/cheatsheet_panel.vala',
+      resources,
+    ],
+    dependencies: [gtk_dep, gee_dep, vte_dep, json_dep, libsingularity_dep,
+                   meson.get_compiler('c').find_library('m', required: true)],
+    vala_args: ['--pkg=posix'] + develop_vala_args,
+    install: true,
+    install_rpath: get_option('prefix') / get_option('libdir')
+  )
+
+  cheatsheet_test = executable('cheatsheet-test',
+    ['legacy/tests/cheatsheet_test.vala', 'legacy/src/cheatsheet.vala'],
+    dependencies: [dependency('glib-2.0'), dependency('gobject-2.0'), dependency('gio-2.0'), gee_dep],
+  )
+  test('cheatsheet', cheatsheet_test, args: [meson.current_source_dir() / 'data' / 'cheatsheet' / 'commands.md'])
+
+  leaf_layout_test = executable('leaf-layout-test',
+    ['legacy/tests/leaf_layout_test.vala', 'legacy/src/leaf_layout.vala'],
+    dependencies: [gtk_dep, json_dep, libsingularity_dep],
+  )
+  test('leaf-layout', leaf_layout_test)
+  host_shell_test = executable('host-shell-test',
+    ['legacy/tests/host_shell_test.vala', 'legacy/src/host_shell.vala'],
+    dependencies: [dependency('glib-2.0'), dependency('gobject-2.0'), gtk_dep, vte_dep],
+  )
+  test('host-shell', host_shell_test)
+elif foundation_binary == ''
+  foundationc = find_program('foundationc')
+  custom_target('singularity-leafs',
+    output: 'singularity-leafs',
+    command: [foundationc, 'build', meson.current_source_dir() / 'leafs',
+              '--backend', 'llvm', '-o', '@OUTPUT@'],
+    build_always_stale: true,
+    build_by_default: true,
+    install: true,
+    install_dir: get_option('bindir')
+  )
+else
+  install_data(foundation_binary,
+    rename: 'singularity-leafs',
+    install_mode: 'rwxr-xr-x',
+    install_dir: get_option('bindir')
+  )
+endif
+
+install_data('data/cheatsheet/commands.md',
+  install_dir: get_option('datadir') / 'singularity-leafs'
 )
 
-executable('singularity-leafs',
-  [
-    'src/main.vala',
-    'src/ssh_session.vala',
-    'src/ssh_dialog.vala',
-    'src/leaf_pane.vala',
-    'src/leaf_terminal.vala',
-    'src/leaf_screen.vala',
-    'src/leaf_cell.vala',
-    'src/leaf_layout.vala',
-    'src/bloom.vala',
-    'src/host_shell.vala',
-    'src/bloom_dialog.vala',
-    'src/window.vala',
-    'src/app.vala',
-    'src/agent_intents.vala',
-    'src/search_provider.vala',
-    'src/cheatsheet.vala',
-    'src/cheatsheet_panel.vala',
-    resources,
-  ],
-  dependencies: [gtk_dep, gee_dep, vte_dep, json_dep, libsingularity_dep,
-                 meson.get_compiler('c').find_library('m', required: true)],
-  vala_args: ['--pkg=posix'] + develop_vala_args,
-  install: true,
-  install_rpath: get_option('prefix') / get_option('libdir')
+install_data('resources/icons/leaf-tile-drag-symbolic.svg',
+  install_dir: get_option('datadir') / 'icons' / 'hicolor' / 'scalable' / 'actions'
 )
-
-cheatsheet_test = executable('cheatsheet-test',
-  ['tests/cheatsheet_test.vala', 'src/cheatsheet.vala'],
-  dependencies: [dependency('glib-2.0'), dependency('gobject-2.0'), dependency('gio-2.0'), gee_dep],
-)
-test('cheatsheet', cheatsheet_test, args: [meson.current_source_dir() / 'data' / 'cheatsheet' / 'commands.md'])
-
-leaf_layout_test = executable('leaf-layout-test',
-  ['tests/leaf_layout_test.vala', 'src/leaf_layout.vala'],
-  dependencies: [gtk_dep, json_dep, libsingularity_dep],
-)
-test('leaf-layout', leaf_layout_test)
-
-host_shell_test = executable('host-shell-test',
-  ['tests/host_shell_test.vala', 'src/host_shell.vala'],
-  dependencies: [dependency('glib-2.0'), dependency('gobject-2.0'), gtk_dep, vte_dep],
-)
-test('host-shell', host_shell_test)
 
 install_data('data/cheatsheet/NOTICE',
   install_dir: get_option('datadir') / 'doc' / 'singularity-leafs'

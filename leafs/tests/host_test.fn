@@ -1,0 +1,42 @@
+package leafs
+
+import std.text
+
+fn hostAnswerCode(value String) i32 {
+    match hostJudge(value) {
+        Once: 1
+        Always: 2
+        Refused: 0
+    }
+}
+
+test "host shell requires an explicit answer" {
+    expect(hostAnswerCode("yes") == 1)
+    expect(hostAnswerCode(" YES ") == 1)
+    expect(hostAnswerCode("Yes, Always") == 2)
+    expect(hostAnswerCode("yes always") == 2)
+    expect(hostAnswerCode("yes, always remember this") == 2)
+    expect(hostAnswerCode("") == 0)
+    expect(hostAnswerCode("y") == 0)
+    expect(hostAnswerCode("yes please") == 0)
+}
+
+test "host prompt wraps words without counting terminal colors" {
+    expect(hostFold("one two three four", 9) == "one two\nthree\nfour")
+    const bold = hostEscape() + "[1m"
+    const clear = hostEscape() + "[0m"
+    const sample = "Type " + bold + "\"yes\"" + clear
+    expect(hostFold(sample + " now", 10) == sample + "\nnow")
+    expect(hostVisibleLength(bold + "HOST" + clear) == 4)
+}
+
+test "host terminal launches fnsh directly or under the guard" {
+    const arguments = hostCommand()
+    expect(arguments.Len() > 0)
+    expect(text.EndsWith(arguments.At(arguments.Len() - 1), "fnsh"))
+    if arguments.Len() > 1 {
+        expect(arguments.At(0) == "/usr/bin/ush")
+        expect(arguments.At(1) == "--guard")
+        expect(arguments.At(2) == "--")
+    }
+}

@@ -16,22 +16,22 @@ The bundled list in `data/cheatsheet/commands.md` is written for Leafs. More pag
 
 ## Requirements
 
-- [Meson](https://mesonbuild.com/) ≥ 1.0
-- [Vala](https://vala.dev/) compiler
-- [Vetro](https://github.com/singularityos-lab/vetro/) compiler
-- GTK4
-- libgee-0.8
-- VTE for GTK4 (`vte-2.91-gtk4`)
-- json-glib-1.0
-- [libsingularity](https://github.com/singularityos-lab/libsingularity)
+- Foundation SDK 1.4.8
+- Meson and Ninja
+- SIT and libsingularity
+- libsecret
 
-## Build & Install
+## Build and install
 
 ```sh
 meson setup build
 meson compile -C build
 meson install -C build
 ```
+
+The Foundation workspace is at the repository root. Meson builds the
+`leafs` member by default. Distributors can pass an existing executable
+with `-Dfoundation_binary=/absolute/path/to/singularity-leafs`.
 
 ## License
 

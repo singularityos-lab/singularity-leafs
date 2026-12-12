@@ -1,0 +1,190 @@
+package leafs
+
+import sinty
+import sit
+import sit.glib
+import std.json
+import std.text
+import texts
+import vt.sit as terminal
+
+struct bloomView {
+    id String
+    screen own terminal.TerminalView
+    panel sinty.FloatingPanel
+}
+
+fn bloomLabel(entry String) String {
+    const parsed = parseObject(entry)
+    match parsed {
+        Some(found): {
+            var object = $found
+            return takeText(&object, "label", "")
+        }
+        None: {
+            return ""
+        }
+    }
+}
+
+fn bloomCommand(entry String) String {
+    const parsed = parseObject(entry)
+    match parsed {
+        Some(found): {
+            var object = $found
+            return takeText(&object, "command", "")
+        }
+        None: {
+            return ""
+        }
+    }
+}
+
+fn bloomJson(label String, command String) String {
+    "{\"label\":" + jsonText(label) + ",\"command\":" + jsonText(command) +
+        "}"
+}
+
+fn validBlooms(entries texts.List) texts.List {
+    var result = texts.NewList()
+    var index = 0
+    while index < entries.Len() {
+        const entry = entries.At(index)
+        index += 1
+        const parsed = parseObject(entry)
+        match parsed {
+            Some(found): {
+                discard found
+                result.Append(text.Copy(entry))
+            }
+            None: {}
+        }
+    }
+    result
+}
+
+fn newBloom(
+    overlay sit.Overlay,
+    label String,
+    command String,
+    directory String,
+    look terminalLook,
+    x i32,
+    y i32,
+    emitter sinty.Emitter
+) Result<own bloomView, String> {
+    const created = terminal.New(
+        emitter,
+        sinty.NulSeparated(listOf(sinty.UserShell())),
+        "",
+        startDirectory(directory)
+    ) else error {
+        return .Err(error)
+    }
+    var screen = $created
+    if command != "" {
+        screen.Write(command + "\n")
+    }
+    screen.SetFont(look.font)
+    screen.SetScrollbackLines(look.scrollback)
+    screen.SetColors(
+        look.foreground,
+        look.background,
+        look.foreground,
+        look.palette
+    )
+    screen.SetPadding(30, 12, 8, 12)
+    const content = screen.Widget()
+    content.SetHexpand(true)
+    content.SetVexpand(true)
+    content.AddCssClass("bloom-terminal")
+    const id = glib.UuidStringRandom()
+    attachContextMenu(content, id, emitter)
+    const panel = sinty.NewFloatingPanel(
+        overlay,
+        emitter,
+        bloomCloseCode()
+    )
+    panel.SetTitle(label)
+    panel.SetContent(content)
+    panel.Place(x, y)
+    discard screen.GrabFocus()
+    .Ok(own bloomView { id = id screen = $screen panel = panel })
+}
+
+fn bloomDialog(
+    parent sit.Window,
+    label String,
+    command String,
+    replacing i32,
+    emitter sinty.Emitter
+) void {
+    var title = "New Bloom"
+    if replacing >= 0 {
+        title = "Edit Bloom"
+    }
+    const dialog = sinty.NewAppDialog(parent, title, 420, true)
+    const group = sinty.NewPreferencesGroup("")
+    group.Root.SetMarginStart(12)
+    group.Root.SetMarginEnd(12)
+    group.Root.SetMarginTop(12)
+    group.Root.SetMarginBottom(12)
+    const labelRow = sinty.NewEntryRow("Label", label)
+    group.AddRow(labelRow.Row)
+    const commandRow = sinty.NewEntryRow("Command", command)
+    group.AddRow(commandRow.Row)
+    dialog.Content.Append(group.Root)
+    const labelEntry = labelRow.Entry.Pointer()
+    const commandEntry = commandRow.Entry.Pointer()
+    const window = dialog.Window.Pointer()
+    dialog.Content.Append(
+        dialogFooter(
+            window,
+            fn() void capture(
+                labelEntry,
+                commandEntry,
+                window,
+                replacing,
+                emitter
+            ) {
+            const named = texts.TrimSpace(entryText(labelEntry))
+            const run = texts.TrimSpace(entryText(commandEntry))
+            if named == "" || run == "" return
+            emitter.EmitWith(
+                bloomSaveCode(),
+                sinty.NewTextItem(
+                    decimal(i64.From(replacing)) + "\n" +
+                    bloomJson(named, run)
+                )
+            )
+            sit.WindowFrom(window, false).Destroy()
+        }
+        )
+    )
+    dialog.Window.Present()
+}
+
+fn dialogFooter(window *void, $save fn() void) sit.Box {
+    const footer = sit.NewBox(.Horizontal, 12)
+    footer.SetMarginStart(24)
+    footer.SetMarginEnd(24)
+    footer.SetMarginBottom(24)
+    footer.SetHalign(.End)
+    const cancel = sit.NewButtonWithLabel("Cancel")
+    cancel.AddCssClass("flat")
+    discard cancel.ConnectClicked(
+        fn() void capture(window) {
+            sit.WindowFrom(window, false).Destroy()
+        }
+    )
+    const confirm = sit.NewButtonWithLabel("Save")
+    confirm.AddCssClass("suggested-action")
+    discard confirm.ConnectClicked($save)
+    footer.Append(cancel)
+    footer.Append(confirm)
+    footer
+}
+
+fn entryText(entry *void) String {
+    sit.EditableFrom(entry, false).GetText()
+}

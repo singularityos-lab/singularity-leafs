@@ -1,0 +1,434 @@
+package leafs
+
+import sinty
+import sit
+import sit.glib
+import std.text
+import texts
+import vt
+
+fn moveWaitMs() i64 {
+    4000
+}
+
+fn moveQuietMs() i64 {
+    150
+}
+
+fn moveTickMs() u32 {
+    40
+}
+
+fn unsupported(message String) sinty.MigrationError {
+    sinty.MigrationError { Failure = .Unsupported Message = text.Copy(message) }
+}
+
+fn crlf(value String) String {
+    texts.Replace(texts.Replace(value, "\r\n", "\n"), "\n", "\r\n")
+}
+
+methods leaf {
+    // Returns the lines above the cursor with their colours, ready to be
+    // shown again.
+    fn ScreenBefore(self) String {
+        const row = i64.From(self.screen.CursorRow())
+        const first = self.screen.FirstLine()
+        if row <= first return ""
+        const shown = self.screen.TextRange(
+            vt.Position { Line = first Column = 0 },
+            vt.Position { Line = row - 1 Column = self.screen.Columns() - 1 },
+            true
+        )
+        crlf(shown) + "\r\n"
+    }
+
+    // Returns the line of the cursor up to the cursor, as plain text.
+    fn ScreenLine(self) String {
+        const column = self.screen.CursorColumn()
+        if column == 0 return ""
+        const row = i64.From(self.screen.CursorRow())
+        self.screen.TextRange(
+            vt.Position { Line = row Column = 0 },
+            vt.Position { Line = row Column = column - 1 },
+            false
+        )
+    }
+
+    // Saves what moves with the leaf: the folder, the screen, the line
+    // being typed, the history and the last command.
+    fn SaveMove(self) sinty.Variant {
+        var saved = sinty.NewVariantBuilder("a{sv}")
+        const cwd = sinty.MigrationPortablePath(self.WorkingDirectory())
+        saved.AddEntry("cwd", sinty.VariantText(cwd))
+        saved.AddEntry("screen", sinty.VariantText(self.ScreenBefore()))
+        saved.AddEntry("line", sinty.VariantText(self.ScreenLine()))
+        saved.AddEntry(
+            "history",
+            sinty.VariantText(sinty.ReadTextFile(historyPath(self.id)))
+        )
+        saved.AddEntry(
+            "command",
+            sinty.VariantText(sinty.ReadTextFile(commandPath(self.id)))
+        )
+        saved.AddEntry("paused", sinty.VariantBool(self.paused))
+        saved.End()
+    }
+
+    // Says why the leaf cannot move now.
+    fn MoveBlocker(self) String {
+        if self.sshHost != "" {
+            return "Disconnect from " + self.sshHost + " before moving Leafs"
+        }
+        if self.direct {
+            return "Close the leaf running a command before moving Leafs"
+        }
+        if self.Busy() {
+            return "Wait for the command in " + self.Title() +
+                " to finish before moving Leafs"
+        }
+        ""
+    }
+
+    // Takes the state the leaf brought from another device.
+    fn Arrive(&self, arrival Option<sinty.Variant>) void {
+        match arrival {
+            Some(found): {
+                self.movedLine = found.LookupText("line", "")
+                self.movedPaused = found.LookupBool("paused", false)
+                self.movedTyped = false
+                self.moving = true
+            }
+            None: {}
+        }
+    }
+
+    // Types the rest of the moved line once the shell shows its prompt,
+    // and returns true while the leaf still waits.
+    fn Settling(&self, late bool) bool {
+        if !self.moving return false
+        const now = glib.GetMonotonicTime()
+        const current = self.ScreenLine()
+        const quiet = now - self.lastOutput > moveQuietMs() * 1000
+        const ready = quiet && self.screen.Widget().GetMapped() &&
+            self.screen.ProcessId() > 0 && current != ""
+        if ready && !late {
+            const line = text.Copy(self.movedLine)
+            if current != line && text.StartsWith(line, current) &&
+                !self.movedTyped {
+                self.screen.Write(
+                    texts.Slice(line, text.ByteLen(current), text.ByteLen(line))
+                )
+                self.movedTyped = true
+                self.lastOutput = now
+                return true
+            }
+        }
+        if !ready && !late return true
+        self.moving = false
+        self.movedLine = ""
+        if self.movedPaused {
+            self.Pause(true)
+        }
+        false
+    }
+}
+
+fn arrivalOf(&a app, id String) Option<sinty.Variant> {
+    if id == "" return .None
+    const arriving = replace a.arriving with .None
+    match arriving {
+        Some(found): {
+            const value = found.Lookup(id)
+            a.arriving = .Some($found)
+            return value
+        }
+        None: {
+            return .None
+        }
+    }
+}
+
+fn arrivalDirectory(arrival Option<sinty.Variant>, fallback String) String {
+    match arrival {
+        Some(found): {
+            const portable = found.LookupText("cwd", "")
+            if portable != "" return sinty.MigrationLocalPath(portable)
+        }
+        None: {}
+    }
+    text.Copy(fallback)
+}
+
+fn arrivalScreen(arrival Option<sinty.Variant>, id String) String {
+    match arrival {
+        Some(found): {
+            const history = found.LookupText("history", "")
+            if history != "" {
+                discard sinty.WritePrivateFile(historyPath(id), history)
+            }
+            const command = found.LookupText("command", "")
+            if command != "" {
+                discard sinty.WritePrivateFile(commandPath(id), command)
+            }
+            return found.LookupText("screen", "")
+        }
+        None: {
+            return ""
+        }
+    }
+}
+
+fn flowerOfWindow(&a app, window sit.Window) String {
+    var index = 0
+    while index < a.flowerOrder.Len() {
+        const id = a.flowerOrder.At(index)
+        index += 1
+        if flowerWindow(&a, id) == window.Pointer() return id
+    }
+    ""
+}
+
+fn flowerLeaves(&a app, flower String) texts.List {
+    var found = texts.NewList()
+    const cells = a.flowerCells(flower)
+    var index = 0
+    while index < cells.Len() {
+        const leaves = a.cellLeaves(cells.At(index))
+        var at = 0
+        while at < leaves.Len() {
+            found.Append(text.Copy(leaves.At(at)))
+            at += 1
+        }
+        index += 1
+    }
+    found
+}
+
+fn saveMoves(&a app, flower String) sinty.Variant {
+    var moves = sinty.NewVariantBuilder("a{sv}")
+    const ids = flowerLeaves(&a, flower)
+    var index = 0
+    while index < ids.Len() {
+        const id = ids.At(index)
+        index += 1
+        const taken = a.takeLeaf(id)
+        match taken {
+            Some(item): {
+                var held = $item
+                moves.AddEntry(id, held.SaveMove())
+                a.putLeaf($held)
+            }
+            None: {}
+        }
+    }
+    moves.End()
+}
+
+fn moveBlocker(&a app) String {
+    const ids = copyTexts(a.order)
+    var index = 0
+    while index < ids.Len() {
+        const taken = a.takeLeaf(ids.At(index))
+        index += 1
+        match taken {
+            Some(item): {
+                var held = $item
+                const blocker = held.MoveBlocker()
+                a.putLeaf($held)
+                if blocker != "" return blocker
+            }
+            None: {}
+        }
+    }
+    ""
+}
+
+fn pristineMain(&a app) bool {
+    if !a.hasMain() return false
+    const main = text.Copy(a.mainId)
+    const ids = flowerLeaves(&a, main)
+    if ids.Len() != 1 return false
+    const taken = a.takeLeaf(ids.At(0))
+    match taken {
+        Some(item): {
+            var held = $item
+            const pristine = held.Pristine()
+            a.putLeaf($held)
+            return pristine
+        }
+        None: {
+            return false
+        }
+    }
+}
+
+fn releaseFlower(&a app, flower String) void {
+    const ids = flowerLeaves(&a, flower)
+    var index = 0
+    while index < ids.Len() {
+        prepareLeaf(&a, ids.At(index))
+        index += 1
+    }
+    forgetFlower(&a, flower, false)
+}
+
+fn rebuildFlower(&a app, kind String, data sinty.Variant) sit.Window {
+    if kind == "main" && pristineMain(&a) {
+        const main = text.Copy(a.mainId)
+        const window = flowerWindow(&a, main)
+        releaseFlower(&a, main)
+        sit.WindowFrom(window, false).Destroy()
+    }
+    var flower = ""
+    if kind == "main" && !a.hasMain() {
+        flower = newMainFlower(&a)
+    }
+    if flower == "" {
+        flower = createFlower(&a)
+    }
+    a.arriving = data.Lookup("leaves")
+    const parsed = parseObject(data.LookupText("session", "{}"))
+    match parsed {
+        Some(found): {
+            var saved = $found
+            a.restoring = true
+            restoreWindowSession(&a, &saved, flower)
+            a.restoring = false
+        }
+        None: {}
+    }
+    a.arriving = .None
+    updateEditActions(&a)
+    presentFlower(&a, flower)
+    queueSave(&a)
+    sit.WindowFromNullable(flowerWindow(&a, flower))
+}
+
+fn settleFlower(&a app, late bool) bool {
+    const flower = text.Copy(a.waitFlower)
+    const ids = flowerLeaves(&a, flower)
+    var waiting = false
+    var index = 0
+    while index < ids.Len() {
+        const taken = a.takeLeaf(ids.At(index))
+        index += 1
+        match taken {
+            Some(item): {
+                var held = $item
+                if held.Settling(late) {
+                    waiting = true
+                }
+                a.putLeaf($held)
+            }
+            None: {}
+        }
+    }
+    waiting
+}
+
+fn tickLater(emitter sinty.Emitter) void {
+    discard glib.TimeoutAddFull(
+        0,
+        moveTickMs(),
+        fn() bool capture(emitter) {
+            emitter.Emit(moveTickCode())
+            false
+        }
+    )
+}
+
+fn moveTick(&a app) void {
+    if a.waitCode == 0 return
+    const late = glib.GetMonotonicTime() > a.waitDeadline
+    if settleFlower(&a, late) && !late {
+        tickLater(a.emitter)
+        return
+    }
+    const code = a.waitCode
+    a.waitCode = 0
+    a.waitFlower = ""
+    a.emitter.Emit(code)
+}
+
+fn waitForFlower(&a app, window sit.Window, code u64) bool {
+    const flower = flowerOfWindow(&a, window)
+    if flower == "" return false
+    a.waitFlower = text.Copy(flower)
+    a.waitCode = code
+    a.waitDeadline = glib.GetMonotonicTime() + moveWaitMs() * 1000
+    if !settleFlower(&a, false) {
+        a.waitCode = 0
+        a.waitFlower = ""
+        return false
+    }
+    tickLater(a.emitter)
+    true
+}
+
+methods app {
+    fn SaveModel(&self) sinty.Variant {
+        var model = sinty.NewVariantBuilder("a{sv}")
+        model.End()
+    }
+
+    fn RestoreModel(
+        &self,
+        model sinty.Variant
+    ) Result<void, sinty.MigrationError> {
+        discard model
+        .Ok
+    }
+
+    fn WindowKind(&self, window sit.Window) String {
+        const flower = flowerOfWindow(&self, window)
+        if flower == "" return ""
+        if flower == self.mainId return "main"
+        "flower"
+    }
+
+    fn SaveWindow(&self, window sit.Window) sinty.Variant {
+        const flower = flowerOfWindow(&self, window)
+        var saved = sinty.NewVariantBuilder("a{sv}")
+        saved.AddEntry(
+            "session",
+            sinty.VariantText(windowSession(&self, flower))
+        )
+        saved.AddEntry("leaves", saveMoves(&self, flower))
+        saved.End()
+    }
+
+    fn PrepareMove(&self) Result<void, sinty.MigrationError> {
+        if self.hostShell {
+            return .Err(unsupported("The host shell cannot leave this device"))
+        }
+        const blocker = moveBlocker(&self)
+        if blocker != "" return .Err(unsupported(blocker))
+        .Ok
+    }
+
+    fn RebuildWindow(
+        &self,
+        kind String,
+        data sinty.Variant
+    ) Option<sit.Window> {
+        if kind != "main" && kind != "flower" return .None
+        .Some(rebuildFlower(&self, kind, data))
+    }
+
+    fn ReleaseWindow(&self, window sit.Window) void {
+        const flower = flowerOfWindow(&self, window)
+        if flower == "" return
+        saveSession(&self)
+        releaseFlower(&self, flower)
+    }
+
+    fn MovedAway(&self) void {
+        if self.flowerOrder.Len() == 0 {
+            self.quit = true
+        }
+    }
+
+    fn WaitForWindow(&self, window sit.Window, code u64) bool {
+        waitForFlower(&self, window, code)
+    }
+}
