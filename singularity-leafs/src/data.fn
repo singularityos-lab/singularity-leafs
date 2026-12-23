@@ -6,6 +6,14 @@ import texts
 
 extern c fn embeddedData(which i32) *const u8 as leafs_embedded_data
 
+extern c fn isDevelop() i32 as leafs_is_develop
+
+/// Tells the build that runs beside the installed Leafs.
+fn developBuild() bool {
+    // SAFETY: the function takes nothing and returns a plain number.
+    unsafe { return isDevelop() != 0 }
+}
+
 fn embedded(which i32) String {
     // SAFETY: the data are static text ended by a NUL byte.
     unsafe { return texts.TextFromPointer(embeddedData(which)) }

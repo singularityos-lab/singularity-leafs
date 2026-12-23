@@ -69,8 +69,7 @@ fn insertTabAfter(beside Option<leafPane>, directory String, command texts.List)
 
 fn newFlowerWindow() leafsWindow {
     const flower = newLeafsWindow()
-    const kept = flower.Clone()
-    leafs.Edit(fn(&held leafsState) void capture($kept) { held.flowers.Push(kept) })
+    leafs.Edit(fn(&held leafsState) void capture(flower) { held.flowers.Push(flower.Clone()) })
     followWindow(flower)
     flower
 }
@@ -95,11 +94,8 @@ fn forgetWindow(window leafsWindow) void {
     })
     leafs.Edit(fn(&held leafsState) void capture(window) {
         const at = windowAt(held.flowers, window)
-        if at >= 0 { held.flowers.RemoveAt(at) }
-        const main = match held.main {
-            Some(found): found.same(window)
-            None: false
-        }
+        if at >= 0 { discard held.flowers.RemoveAt(at) }
+        const main = holdsWindow(held.main, window)
         if main { held.main = .None }
     })
 }
@@ -196,7 +192,7 @@ fn closeLeaf(pane leafPane) void {
     if alone && !main {
         leafs.Edit(fn(&held leafsState) void capture(window) {
             const at = windowAt(held.flowers, window)
-            if at >= 0 { held.flowers.RemoveAt(at) }
+            if at >= 0 { discard held.flowers.RemoveAt(at) }
         })
         window.window.Window.Close()
         saveSession()

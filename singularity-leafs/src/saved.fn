@@ -14,7 +14,7 @@ fn loadBlooms() void {
         var index = 0
         while index < saved.Len() {
             match readBloom(saved.At(index)) {
-                Some(found): held.blooms.Push(found)
+                Some(found): held.blooms.Push($found)
                 None: {}
             }
             index += 1
@@ -34,20 +34,20 @@ fn saveBlooms() void {
 
 /// Keeps a bloom at a place of the list, or at the end.
 fn keepBloom(index i32, $made bloomDef) void {
-    leafs.Edit(fn(&held leafsState) void capture(index, $made) {
+    leafs.Edit(fn(&held leafsState) void capture(index, made) {
         if index < 0 || index >= held.blooms.Len() {
-            held.blooms.Push(made)
+            held.blooms.Push(made.Clone())
             return
         }
-        held.blooms.RemoveAt(index)
-        held.blooms.Insert(index, made)
+        discard held.blooms.RemoveAt(index)
+        held.blooms.Insert(index, made.Clone())
     })
     saveBlooms()
 }
 
 fn deleteBloom(index i32) void {
     leafs.Edit(fn(&held leafsState) void capture(index) {
-        if index >= 0 && index < held.blooms.Len() { held.blooms.RemoveAt(index) }
+        if index >= 0 && index < held.blooms.Len() { discard held.blooms.RemoveAt(index) }
     })
     saveBlooms()
 }
@@ -63,7 +63,7 @@ fn loadSshSessions() void {
         const id = text.Copy(session.id)
         const plain = session.plain
         const kept = session.Clone()
-        leafs.Edit(fn(&held leafsState) void capture($kept) { held.remotes.Push(kept) })
+        leafs.Edit(fn(&held leafsState) void capture(kept) { held.remotes.Push(kept.Clone()) })
         if plain {
             moveSshPassword(session)
             continue
@@ -115,14 +115,14 @@ fn saveSshSessions() void {
 /// Keeps a connection, in place of the one with the same id.
 fn saveSshSession($session sshSession) void {
     const kept = session.Clone()
-    leafs.Edit(fn(&held leafsState) void capture($kept) {
+    leafs.Edit(fn(&held leafsState) void capture(kept) {
         const at = sshIndex(held.remotes, kept.id)
         if at < 0 {
-            held.remotes.Push(kept)
+            held.remotes.Push(kept.Clone())
             return
         }
-        held.remotes.RemoveAt(at)
-        held.remotes.Insert(at, kept)
+        discard held.remotes.RemoveAt(at)
+        held.remotes.Insert(at, kept.Clone())
     })
     saveSshSessions()
     moveSshPassword(session)
@@ -132,7 +132,7 @@ fn deleteSshSession(index i32) void {
     const list = sshSessions()
     if index < 0 || index >= list.Len() return
     forgetSshPassword(col.At(list, index).id)
-    leafs.Edit(fn(&held leafsState) void capture(index) { held.remotes.RemoveAt(index) })
+    leafs.Edit(fn(&held leafsState) void capture(index) { discard held.remotes.RemoveAt(index) })
     saveSshSessions()
 }
 

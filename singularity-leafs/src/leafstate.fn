@@ -38,7 +38,7 @@ fn shellArguments(id String, shell String) texts.List {
     discard sinty.WritePrivateFile(path, historyScript())
     var arguments = listOf(shell)
     arguments.Append("--rcfile")
-    arguments.Append(path)
+    arguments.Append($path)
     arguments.Append("-i")
     arguments
 }

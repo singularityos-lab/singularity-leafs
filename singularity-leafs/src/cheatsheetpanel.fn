@@ -98,8 +98,8 @@ fn loadCheats() void {
         entries.Push(shortcut.Clone())
     })
     const hasTldr = sheet.hasTldr
-    cheat.Edit(fn(&held cheatState) void capture($entries, hasTldr) {
-        held.entries = entries
+    cheat.Edit(fn(&held cheatState) void capture(entries, hasTldr) {
+        held.entries = col.CloneVec(entries)
         held.hasTldr = hasTldr
         held.loaded = true
     })
@@ -290,7 +290,7 @@ fn cheatContent() sit.Box {
     const entry = search.Entry
     discard entry.OnSearchChanged(fn() void capture(entry, list, stack) {
         const terms = cheatTerms(entry.GetText())
-        cheat.Edit(fn(&held cheatState) void capture($terms) { held.terms = terms })
+        cheat.Edit(fn(&held cheatState) void capture(terms) { held.terms = copyTexts(terms) })
         list.InvalidateFilter()
         list.InvalidateSort()
         list.InvalidateHeaders()
@@ -355,8 +355,8 @@ fn toggleCheatsheet() void {
         None: {}
     }
     loadCheats()
-    cheat.Edit(fn(&held cheatState) void capture($target) {
-        held.target = target
+    cheat.Edit(fn(&held cheatState) void capture(target) {
+        held.target = text.Copy(target)
         held.terms = texts.NewList()
     })
     const overlay = window.overlay

@@ -38,8 +38,7 @@ struct leafCell implements col.Cloner<leafCell> {
     fn leaf(self, id String) Option<leafPane> { paneById(self.leaves(), id) }
 
     fn addLeaf(self, pane leafPane, activate bool) void {
-        const kept = pane.Clone()
-        self.state.Edit(fn(&held cellState) void capture($kept) { held.leaves.Push(kept) })
+        self.state.Edit(fn(&held cellState) void capture(pane) { held.leaves.Push(pane.Clone()) })
         self.tabs.AddTab(pane.root, pane.title())
         self.chips.Add(pane.id, pane.title())
         if activate { self.show(pane) }
@@ -49,7 +48,7 @@ struct leafCell implements col.Cloner<leafCell> {
     fn removeLeaf(self, pane leafPane) void {
         self.state.Edit(fn(&held cellState) void capture(pane) {
             const at = paneIndex(held.leaves, pane.id)
-            if at >= 0 { held.leaves.RemoveAt(at) }
+            if at >= 0 { discard held.leaves.RemoveAt(at) }
         })
         self.chips.Remove(pane.id)
         self.tabs.RemoveTab(pane.root)
@@ -81,7 +80,7 @@ struct leafCell implements col.Cloner<leafCell> {
         var index = 0
         while index < ids.Len() {
             match paneById(known, ids.At(index)) {
-                Some(found): ordered.Push(found)
+                Some(found): ordered.Push($found)
                 None: {}
             }
             index += 1

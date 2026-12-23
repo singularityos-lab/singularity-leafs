@@ -379,7 +379,10 @@ fn startLeaf(pane leafPane, directory String, command texts.List) void {
 }
 
 fn runLeaf(pane leafPane, arguments String, environment String, directory String) void {
-    pane.screen.Start(arguments, environment, directory) else problem { sit.Warning("", "cannot start the terminal: " + problem) }
+    match pane.screen.Start(arguments, environment, directory) {
+        Ok: {}
+        Err(problem): sit.Warning("", "cannot start the terminal: " + problem)
+    }
 }
 
 fn leafEvents(pane leafPane, events vte.Events) void {

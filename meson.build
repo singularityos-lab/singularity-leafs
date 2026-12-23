@@ -93,11 +93,16 @@ if get_option('legacy_vala')
   )
   test('host-shell', host_shell_test)
 elif foundation_binary == ''
+  build_env = environment()
+  if get_option('develop')
+    build_env.prepend('CPATH', meson.current_source_dir() / 'data' / 'develop')
+  endif
   foundationc = find_program('foundationc')
   custom_target('singularity-leafs',
     output: 'singularity-leafs',
     command: [foundationc, 'build', meson.current_source_dir() / 'singularity-leafs',
               '--backend', 'llvm', '-o', '@OUTPUT@'],
+    env: build_env,
     build_always_stale: true,
     build_by_default: true,
     install: true,

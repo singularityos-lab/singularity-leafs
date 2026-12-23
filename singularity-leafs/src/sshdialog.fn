@@ -24,7 +24,7 @@ fn showSshDialog(id String) void {
     group.AddRow(name.Row)
     const host = sinty.NewEntryRow(tr("Host / IP"), start.host)
     group.AddRow(host.Row)
-    const port = sinty.NewSpinRow(tr("Port"), tr("Default is 22"), 1.0, 65535.0, 1.0, f64.From(start.port))
+    const port = sinty.NewSpinRow(tr("Port"), tr("Default is 22"), 1.0, 65535.0, 1.0, reals.Of(i64.From(start.port)))
     group.AddRow(port.Row)
     const user = sinty.NewEntryRow(tr("Username"), start.user)
     group.AddRow(user.Row)

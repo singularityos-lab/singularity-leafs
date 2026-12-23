@@ -14,10 +14,7 @@ fn menuInWindow() bool { leafs.With(fn(held leafsState) bool { held.menuShown })
 /// Shows the menu bubble of the leaves while no panel shows the menus of the app.
 fn updateMenuInWindow() void {
     const wanted = leafs.Edit(fn(&held leafsState) bool {
-        const used = match held.globalMenu {
-            Some(found): found.InUse()
-            None: false
-        }
+        const used = menuTaken(held.globalMenu)
         held.menuShown = !used
         held.menuShown
     })
@@ -88,7 +85,7 @@ fn terminalIsDark() bool {
     const scheme = leafsSettings().GetString("color-scheme")
     if scheme == "auto" return sinty.ThemeAppDark()
     const color = sinty.ColorValue(terminalTheme(scheme).Background)
-    const light = 0.299 * colorChannel(color, 16) + 0.587 * colorChannel(color, 8) + 0.114 * colorChannel(color, 0)
+    const light = 0.2126 * colorChannel(color, 16) + 0.7152 * colorChannel(color, 8) + 0.0722 * colorChannel(color, 0)
     light < 0.5
 }
 
@@ -200,7 +197,7 @@ fn addLeafsCommands(host sinty.AppHost) void {
     })
     const copy = host.AddCommand("copy", fn() void {
         const pane = focusedLeaf() else { return }
-        pane.screen.Copy()
+        if pane.screen.HasSelection() { pane.screen.Copy() }
     })
     copy.SetEnabled(false)
     leafs.Edit(fn(&held leafsState) void capture(copy, detach) {
@@ -254,8 +251,7 @@ fn ensureModel() void {
 
 fn buildMainWindow() leafsWindow {
     const window = newLeafsWindow()
-    const kept = window.Clone()
-    leafs.Edit(fn(&held leafsState) void capture($kept) { held.main = .Some(kept) })
+    leafs.Edit(fn(&held leafsState) void capture(window) { held.main = .Some(window.Clone()) })
     const keys = sit.NewEventControllerKey()
     keys.SetPropagationPhase(.Capture)
     discard keys.OnKeyPressed(fn(value u32, code u32, modifiers u32) bool {
@@ -398,9 +394,9 @@ fn takeCommandLine(arguments texts.List) Option<sinty.StartupRequest> {
         }
         None: {}
     }
-    leafs.Edit(fn(&held leafsState) void capture($command, $directory) {
-        held.startCommand = command
-        held.startDirectory = directory
+    leafs.Edit(fn(&held leafsState) void capture(command, directory) {
+        held.startCommand = copyTexts(command)
+        held.startDirectory = text.Copy(directory)
     })
     .Some(sinty.NewStartupRequest(.Activate, texts.NewList(), ""))
 }
@@ -421,8 +417,8 @@ struct leafsApp implements sinty.AppState<leafsApp> {
         if hostShellMode() { forceHostShellAccent() }
         host.Application.SetMenubar(leafsMenu())
         addLeafsCommands(host)
-        const watched = sinty.WatchGlobalMenu(host.Emitter(), globalMenuCode())
-        leafs.Edit(fn(&held leafsState) void capture($watched) { held.globalMenu = .Some(watched) })
+        var watching Option<sinty.GlobalMenu> = .Some(sinty.WatchGlobalMenu(host.Emitter(), globalMenuCode()))
+        leafs.Edit(fn(&held leafsState) void capture(var $watching) { held.globalMenu = replace watching with .None })
         updateMenuInWindow()
         watchSettings()
         syncWindowChrome()
@@ -430,7 +426,7 @@ struct leafsApp implements sinty.AppState<leafsApp> {
         if hostShellMode() return
         const bus = host.Application.Bus() else { return }
         leafs.Edit(fn(&held leafsState) void capture(bus, host) {
-            held.dock.Push(sinty.NewDockMenu(bus, leafsId(), host.Emitter(), dockCode()))
+            held.dock.Push(sinty.NewDockMenu(bus, applicationId(), host.Emitter(), dockCode()))
         })
     }
 
@@ -543,4 +539,11 @@ fn leafsWindowOf(window sit.Window) Option<leafsWindow> {
         if sameWidget(each.window.Window.Id(), window.Id()) return .Some(each)
     }
     .None
+}
+
+fn menuTaken(watched Option<sinty.GlobalMenu>) bool {
+    match watched {
+        Some(found): found.InUse()
+        None: false
+    }
 }

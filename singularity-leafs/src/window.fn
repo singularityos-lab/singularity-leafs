@@ -41,37 +41,32 @@ struct leafsWindow implements col.Cloner<leafsWindow> {
     }
 
     fn insertTile(self, index i32, tile leafCell) void {
-        const kept = tile.Clone()
-        self.state.Edit(fn(&held windowState) void capture(index, $kept) {
+        self.state.Edit(fn(&held windowState) void capture(index, tile) {
             if index < 0 || index >= held.tiles.Len() {
-                held.tiles.Push(kept)
+                held.tiles.Push(tile.Clone())
                 return
             }
-            held.tiles.Insert(index, kept)
+            held.tiles.Insert(index, tile.Clone())
         })
     }
 
     fn dropTile(self, tile leafCell) void {
         self.state.Edit(fn(&held windowState) void capture(tile) {
             const at = cellIndex(held.tiles, tile.id)
-            if at >= 0 { held.tiles.RemoveAt(at) }
+            if at >= 0 { discard held.tiles.RemoveAt(at) }
         })
     }
 
     fn forgetLayout(self) void { self.state.Edit(fn(&held windowState) void { held.layout = .None }) }
 
     fn setLayout(self, layout sinty.TileTree) void {
-        const kept = copyTree(layout)
-        self.state.Edit(fn(&held windowState) void capture($kept) { held.layout = .Some(kept) })
+        self.state.Edit(fn(&held windowState) void capture(layout) { held.layout = .Some(copyTree(layout)) })
     }
 
     /// The tiles as placed, balanced when they were never moved.
     fn layout(self) Option<sinty.TileTree> {
         const known = cells.Read<windowState, Option<sinty.TileTree>>(self.state, fn(held windowState) Option<sinty.TileTree> {
-            match held.layout {
-                Some(found): .Some(copyTree(found))
-                None: .None
-            }
+            copyLayout(held.layout)
         })
         if known.IsSome() return known
         const made = rebalanced(cellIds(self.tiles()), self.box.GetWidth(), self.box.GetHeight()) else { return .None }
@@ -181,7 +176,7 @@ fn tiledWidget(tiles col.Vec<leafCell>, tree sinty.TileTree, node i32, width i32
 }
 
 fn newLeafsWindow() leafsWindow {
-    const window = leafsHost().NewWindow(tr("Leafs"), 600, 600)
+    const window = leafsHost().NewWindow(if developBuild() { tr("Leafs (Devel)") } else { tr("Leafs") }, 600, 600)
     window.SetContentWindowControls(true)
     if window.FloatingBubbles() {
         const bar = window.ToolBar()
@@ -214,4 +209,11 @@ fn windowAt(list col.Vec<leafsWindow>, wanted leafsWindow) i32 {
         if found < 0 && each.same(wanted) { found = index }
     })
     found
+}
+
+fn copyLayout(value Option<sinty.TileTree>) Option<sinty.TileTree> {
+    match value {
+        Some(found): .Some(copyTree(found))
+        None: .None
+    }
 }

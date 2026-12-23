@@ -51,6 +51,9 @@ var leafs leafsState = leafsState {
 
 fn leafsId() String { "dev.sinty.leafs" }
 
+/// The name on the bus and of the windows; the develop build has its own.
+fn applicationId() String { if developBuild() { "dev.sinty.leafs-devel" } else { leafsId() } }
+
 fn hostShellMode() bool { leafs.With(fn(held leafsState) bool { held.hostShell }) }
 
 fn setHostShellMode(on bool) void { leafs.Edit(fn(&held leafsState) void capture(on) { held.hostShell = on }) }
@@ -78,12 +81,7 @@ fn leafsSettings() gio.Settings {
 fn desktopSettings() Option<gio.Settings> { leafs.With(fn(held leafsState) Option<gio.Settings> { held.desktop }) }
 
 fn mainLeafsWindow() Option<leafsWindow> {
-    leafs.With(fn(held leafsState) Option<leafsWindow> {
-        match held.main {
-            Some(found): .Some(found.Clone())
-            None: .None
-        }
-    })
+    leafs.With(fn(held leafsState) Option<leafsWindow> { copyWindow(held.main) })
 }
 
 fn flowerWindows() col.Vec<leafsWindow> { leafs.With(fn(held leafsState) col.Vec<leafsWindow> { col.CloneVec(held.flowers) }) }
@@ -92,7 +90,7 @@ fn flowerWindows() col.Vec<leafsWindow> { leafs.With(fn(held leafsState) col.Vec
 fn allWindows() col.Vec<leafsWindow> {
     var list = col.NewVec<leafsWindow>()
     match mainLeafsWindow() {
-        Some(found): list.Push(found)
+        Some(found): list.Push($found)
         None: {}
     }
     flowerWindows().Each(fn(index i32, flower leafsWindow) void capture(&list) {
@@ -113,20 +111,19 @@ fn leafById(id String) Option<leafPane> { paneById(allLeaves(), id) }
 
 /// Puts a leaf in the list, after another one when that is known.
 fn listLeaf(pane leafPane, place i32) void {
-    const kept = pane.Clone()
-    leafs.Edit(fn(&held leafsState) void capture(place, $kept) {
+    leafs.Edit(fn(&held leafsState) void capture(place, pane) {
         if place < 0 || place >= held.leaves.Len() {
-            held.leaves.Push(kept)
+            held.leaves.Push(pane.Clone())
             return
         }
-        held.leaves.Insert(place, kept)
+        held.leaves.Insert(place, pane.Clone())
     })
 }
 
 fn unlistLeaf(pane leafPane) void {
     leafs.Edit(fn(&held leafsState) void capture(pane) {
         const at = paneIndex(held.leaves, pane.id)
-        if at >= 0 { held.leaves.RemoveAt(at) }
+        if at >= 0 { discard held.leaves.RemoveAt(at) }
     })
 }
 
@@ -202,4 +199,18 @@ fn sshSessionById(id String) Option<sshSession> {
         if id != "" && text.Equal(each.id, id) return .Some(each)
     }
     .None
+}
+
+fn copyWindow(value Option<leafsWindow>) Option<leafsWindow> {
+    match value {
+        Some(found): .Some(found.Clone())
+        None: .None
+    }
+}
+
+fn holdsWindow(value Option<leafsWindow>, window leafsWindow) bool {
+    match value {
+        Some(found): found.same(window)
+        None: false
+    }
 }

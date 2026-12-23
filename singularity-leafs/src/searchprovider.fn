@@ -25,7 +25,7 @@ fn savedSshSessions() col.Vec<sshSession> {
     var index = 0
     while index < lines.Len() {
         match readSshSession(lines.At(index)) {
-            Some(found): list.Push(found)
+            Some(found): list.Push($found)
             None: {}
         }
         index += 1

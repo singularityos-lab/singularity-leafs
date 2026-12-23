@@ -50,7 +50,7 @@ struct cheatsheet {
             if text.Equal(page.source, tldrSource()) { self.hasTldr = true }
             const at = pageIndex(self.pages, page.name)
             if at < 0 {
-                self.pages.Push(page)
+                self.pages.Push($page)
                 continue
             }
             const known = col.At(self.pages, at)
@@ -64,8 +64,8 @@ struct cheatsheet {
                 continue
             }
             if text.Equal(page.source, tldrSource()) {
-                self.pages.RemoveAt(at)
-                self.pages.Insert(at, page)
+                discard self.pages.RemoveAt(at)
+                self.pages.Insert(at, $page)
             }
         }
     }
@@ -151,7 +151,7 @@ fn parseCheatsheet(source String, kind String) col.Vec<cheatPage> {
 
 fn keepPage(&pages col.Vec<cheatPage>, $page Option<cheatPage>) void {
     const found = page else { return }
-    if found.examples.Len() > 0 { pages.Push(found) }
+    if found.examples.Len() > 0 { pages.Push($found) }
 }
 
 /// The folders that may hold more pages.

@@ -10,7 +10,7 @@ fn main(args [String]) i32 {
         if argument == "--host-shell" { hostShell = true }
     }
     setHostShellMode(hostShell)
-    sinty.RunApp<leafsApp>(leafsId(), "singularity-leafs", tr("Leafs"), !hostShell, args, fn(host sinty.AppHost) leafsApp {
+    sinty.RunApp<leafsApp>(applicationId(), "singularity-leafs", tr("Leafs"), !hostShell, args, fn(host sinty.AppHost) leafsApp {
         keepHost(host)
         leafsApp { held = true }
     })

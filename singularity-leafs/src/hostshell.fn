@@ -35,7 +35,7 @@ fn hostShellArguments() texts.List {
     var arguments = listOf("/usr/bin/ush")
     arguments.Append("--guard")
     arguments.Append("--")
-    arguments.Append(shell)
+    arguments.Append($shell)
     arguments
 }
 

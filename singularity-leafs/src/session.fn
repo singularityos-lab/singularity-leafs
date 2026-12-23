@@ -105,7 +105,7 @@ fn setRestoring(on bool) void { leafs.Edit(fn(&held leafsState) void capture(on)
 fn restoreLegacySession($panes own tree.Array, main leafsWindow) void {
     var list = panes
     while list.Len() > 0 {
-        const taken = list.Take(0) else { break }
+        const taken = list.PopFront() else { break }
         match taken {
             Object(pane): {
                 const cell = newLeafCell()
@@ -124,7 +124,7 @@ fn restoreTiledSession($session own tree.Object, main leafsWindow) void {
     var windows = found
     var restoredMain = false
     while windows.Len() > 0 {
-        const taken = windows.Take(0) else { break }
+        const taken = windows.PopFront() else { break }
         match taken {
             Object(saved): {
                 var fields = saved
@@ -149,7 +149,7 @@ fn restoreWindow($saved own tree.Object, window leafsWindow, moved Option<sinty.
         Some(list): {
             var tiles = list
             while tiles.Len() > 0 {
-                const taken = tiles.Take(0) else { break }
+                const taken = tiles.PopFront() else { break }
                 match taken {
                     Object(tile): restoreTile($tile, window, moved)
                     _: {}
@@ -171,7 +171,7 @@ fn restoreTile($saved own tree.Object, window leafsWindow, moved Option<sinty.Va
     var leaves = list
     const cell = newLeafCell()
     while leaves.Len() > 0 {
-        const taken = leaves.Take(0) else { break }
+        const taken = leaves.PopFront() else { break }
         match taken {
             Object(leaf): restoreLeaf($leaf, cell, moved)
             _: {}
@@ -190,14 +190,6 @@ fn restoreLeaf($saved own tree.Object, cell leafCell, moved Option<sinty.Variant
     var brought Option<sinty.Variant> = .None
     match moved {
         Some(all): { brought = all.Lookup(id) }
-        None: {}
-    }
-    match brought {
-        Some(state): {
-            const portable = state.LookupText("cwd", "")
-            if portable != "" { directory = sinty.MigrationLocalPath(portable) }
-            if leafById(id).IsSome() { id = gio.UuidStringRandom() }
-        }
         None: {}
     }
     if !sinty.IsFolder(directory) { directory = gio.HomeDirectory() }
@@ -300,7 +292,7 @@ fn waitForMoved(window sit.Window, code u64) bool {
         index += 1
         if !sameWidget(each.window.Window.Id(), window.Id()) { continue }
         if !stillMoving(each) return false
-        leafs.Edit(fn(&held leafsState) void capture($each, code) { held.waits.Push(moveWait { window = each code = code }) })
+        leafs.Edit(fn(&held leafsState) void capture(each, code) { held.waits.Push(moveWait { window = each.Clone() code = code }) })
         return true
     }
     false
@@ -309,7 +301,7 @@ fn waitForMoved(window sit.Window, code u64) bool {
 fn answerMoveWaits() void {
     var pending = leafs.Edit(fn(&held leafsState) col.Vec<moveWait> { replace held.waits with col.NewVec<moveWait>() })
     while pending.Len() > 0 {
-        const taken = pending.Take(0) else { return }
+        const taken = pending.RemoveAt(0)
         if !stillMoving(taken.window) {
             leafsHost().Emitter().Emit(taken.code)
             continue
@@ -317,7 +309,14 @@ fn answerMoveWaits() void {
         var kept Option<moveWait> = .Some(taken)
         leafs.Edit(fn(&held leafsState) void capture(var $kept) {
             const back = replace kept with .None else { return }
-            held.waits.Push(back)
+            held.waits.Push($back)
         })
+    }
+}
+
+fn movedFolder(brought Option<sinty.Variant>) String {
+    match brought {
+        Some(state): state.LookupText("cwd", "")
+        None: ""
     }
 }
