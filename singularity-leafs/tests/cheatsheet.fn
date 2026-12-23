@@ -2,7 +2,8 @@ package main
 
 import sinty
 import sinty.collections as col
-import sit.gio as gio
+import std.env
+import std.fs
 import std.text
 import texts
 
@@ -52,7 +53,10 @@ test "pages of the same command" {
 }
 
 test "a folder of pages" {
-    const folder = gio.GetTmpDir() + "/leafs-cheat-" + gio.UuidStringRandom() + "/tldr/pages/common"
+    const configured = env.Get("TMPDIR") else { panic("no TMPDIR") }
+    const base = configured else { "/tmp" }
+    const root = fs.CreateTempDirectory(base, "leafs-cheat-") else { panic("no folder") }
+    const folder = root + "/tldr/pages/common"
     verify(sinty.MakeFolder(folder), "folder")
     verify(sinty.WriteTextFile(folder + "/jq.md", "# jq\n\n> JSON processor.\n\n- Pretty print:\n\n`jq . {{file.json}}`\n"), "page")
     verify(sinty.WriteTextFile(folder + "/notes.txt", "# nope\n\n- x:\n\n`x`\n"), "other file")
