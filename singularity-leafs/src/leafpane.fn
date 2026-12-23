@@ -162,7 +162,7 @@ struct leafPane implements col.Cloner<leafPane> {
     fn dress(self) void {
         const chosen = if hostShellMode() { "auto" } else { leafsSettings().GetString("color-scheme") }
         const theme = if chosen == "auto" {
-            sinty.AutoTerminalTheme(sinty.CurrentAccentHex(), hostShellMode() || sinty.ThemeAppDark())
+            sinty.AutoTerminalTheme(shownAccent(), hostShellMode() || sinty.ThemeAppDark())
         } else {
             terminalTheme(chosen)
         }
@@ -608,7 +608,7 @@ fn drawDropZone(canvas sit.Canvas, zone sinty.TileZone, width f64, height f64) v
             h = height * 0.6
         }
     }
-    const accent = sinty.ColorValue(sinty.CurrentAccentHex())
+    const accent = sinty.ColorValue(shownAccent())
     const red = colorChannel(accent, 16)
     const green = colorChannel(accent, 8)
     const blue = colorChannel(accent, 0)

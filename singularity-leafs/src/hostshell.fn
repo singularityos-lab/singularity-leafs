@@ -10,6 +10,9 @@ import texts
 
 fn hostShellAccent() String { "#9b1c1c" }
 
+/// The accent colour Leafs shows: the desktop's, or the red of the host shell.
+fn shownAccent() String { if hostShellMode() { hostShellAccent() } else { sinty.CurrentAccentHex() } }
+
 fn hostShellWarning() String {
     "This shell runs directly on Sinty OS, outside the ush sandbox that normally protects your system and your files. Anything you run here can read, change or delete whatever your account can reach. A single mistyped command, such as rm -rf on the wrong folder, can erase your files for good."
 }

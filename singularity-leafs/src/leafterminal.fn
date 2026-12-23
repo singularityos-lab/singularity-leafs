@@ -139,7 +139,7 @@ fn dressTerminal(screen vte.TerminalView, theme sinty.TerminalTheme, alpha f64) 
 
 /// Finds a terminal theme, or the one Leafs falls back on.
 fn terminalTheme(id String) sinty.TerminalTheme {
-    const accent = sinty.CurrentAccentHex()
+    const accent = shownAccent()
     const dark = sinty.ThemeAppDark()
     match sinty.TerminalThemeById(id, accent, dark) {
         Some(found): found
