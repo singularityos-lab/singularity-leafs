@@ -1,0 +1,30 @@
+package main
+
+import sinty
+import sit.gio as gio
+import texts
+
+extern c fn embeddedData(which i32) *const u8 as leafs_embedded_data
+
+fn embedded(which i32) String {
+    // SAFETY: the data are static text ended by a NUL byte.
+    unsafe { return texts.TextFromPointer(embeddedData(which)) }
+}
+
+/// The cheatsheet written for Leafs, from the installed data or from the program.
+fn bundledCheatsheet() String {
+    const installed = sinty.FindData("singularity-leafs/commands.md")
+    if installed == "" return embedded(0)
+    sinty.ReadTextFile(installed)
+}
+
+/// Makes the icon of the tile handle known when it is not installed with the program.
+fn installTileIcon() void {
+    if sinty.FindData("icons/hicolor/scalable/actions/leaf-tile-drag-symbolic.svg") != "" return
+    const root = gio.XdgUserRuntimeDir() + "/leafs-icons"
+    const folder = root + "/hicolor/scalable/actions"
+    discard sinty.MakePrivateFolder(folder)
+    const path = folder + "/leaf-tile-drag-symbolic.svg"
+    if sinty.ReadTextFile(path) != embedded(1) { discard sinty.WritePrivateFile(path, embedded(1)) }
+    sinty.AddIconSearchPath(root)
+}

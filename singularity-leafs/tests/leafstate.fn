@@ -1,0 +1,62 @@
+package main
+
+import std.text
+import texts
+
+test "what a leaf keeps of its screen" {
+    verify(snapshotOf("$ ", false).IsNone(), "an unused prompt")
+    verify(snapshotOf("", true).IsNone(), "an empty screen")
+    const used = snapshotOf("$ ls\nfile\n$ ", false) else {
+        fail("a used screen is lost")
+        return
+    }
+    verify(used == "$ ls\nfile\n$", "the lines")
+    verify(snapshotOf("old\n" + snapshotSeparator() + "\n$ ", true).IsNone(), "only the old screen")
+    const next = snapshotOf("old\n" + snapshotSeparator() + "\n$ ls\nfile", true) else {
+        fail("the new lines are lost")
+        return
+    }
+    verify(next == "$ ls\nfile", "only the new lines")
+}
+
+test "control characters are not shown again" {
+    verify(withoutControls("a" + escape() + "[0m\tb\n") == "a[0m\tb\n", "escape")
+}
+
+test "the command given to a terminal" {
+    var arguments = listOf("singularity-leafs")
+    arguments.Append("-e")
+    arguments.Append("htop -d 5")
+    const command = commandToRun(arguments)
+    verify(command.Len() == 3 && command.At(0) == "htop" && command.At(2) == "5", "split like a shell")
+    var folder = listOf("singularity-leafs")
+    folder.Append("-w")
+    folder.Append("/tmp")
+    verify(folderToOpen(folder) == "/tmp", "short option")
+    verify(folderToOpen(listOf("x")) == "", "no folder")
+}
+
+test "the host of a remote command" {
+    var command = listOf("/usr/bin/ssh")
+    command.Append("-p")
+    command.Append("22")
+    command.Append("me@example.org")
+    verify(remoteHostOf(command) == "example.org", "host")
+    verify(remoteHostOf(listOf("bash")) == "", "a local command")
+}
+
+test "a saved connection" {
+    const session = readSshSession("{\"id\":\"1\",\"name\":\"Box\",\"host\":\"example.org\",\"port\":2222,\"user\":\"me\",\"password\":\"x\"}") else {
+        fail("cannot read the session")
+        return
+    }
+    verify(session.port == 2222 && session.address() == "me@example.org" && session.plain, "fields")
+    verify(texts.Join(session.command(), " ") == "sshpass -p x ssh -p 2222 me@example.org", "command")
+    verify(readSshSession("nonsense").IsNone(), "not json")
+}
+
+test "hosts typed in the search" {
+    verify(isPlainHost("me@host.example:22"), "an address")
+    verify(!isPlainHost("-oProxyCommand"), "an option")
+    verify(!isPlainHost("a b"), "words")
+}

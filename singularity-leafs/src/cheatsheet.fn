@@ -1,0 +1,222 @@
+package main
+
+import sinty
+import sinty.cells as cells
+import sinty.collections as col
+import sit.gio as gio
+import std.text
+import texts
+
+struct cheatExample implements col.Cloner<cheatExample> {
+    description String
+    command String
+
+    fn Clone(self) cheatExample { cheatExample { description = text.Copy(self.description) command = text.Copy(self.command) } }
+
+    fn plain(self) String { stripPlaceholders(self.command) }
+
+    fn markup(self) String { placeholderMarkup(self.command) }
+}
+
+/// One command of the cheatsheet with its examples.
+struct cheatPage implements col.Cloner<cheatPage> {
+    name String
+    summary String
+    source String
+    examples col.Vec<cheatExample>
+
+    fn Clone(self) cheatPage {
+        cheatPage {
+            name = text.Copy(self.name) summary = text.Copy(self.summary) source = text.Copy(self.source)
+            examples = col.CloneVec(self.examples)
+        }
+    }
+}
+
+fn tldrSource() String { "tldr" }
+
+fn ownSource() String { "singularity" }
+
+struct cheatsheet {
+    pages col.Vec<cheatPage>
+    hasTldr bool
+
+    /// Adds pages: a page from tldr takes the place of ours, pages of the same source join.
+    fn addPages(&self, incoming col.Vec<cheatPage>) void {
+        var index = 0
+        while index < incoming.Len() {
+            const page = col.At(incoming, index)
+            index += 1
+            if text.Equal(page.source, tldrSource()) { self.hasTldr = true }
+            const at = pageIndex(self.pages, page.name)
+            if at < 0 {
+                self.pages.Push(page)
+                continue
+            }
+            const known = col.At(self.pages, at)
+            if text.Equal(known.source, page.source) {
+                discard self.pages.Edit(at, fn(&held cheatPage) void capture(page) {
+                    page.examples.Each(fn(place i32, example cheatExample) void capture(&held) {
+                        discard place
+                        held.examples.Push(example.Clone())
+                    })
+                })
+                continue
+            }
+            if text.Equal(page.source, tldrSource()) {
+                self.pages.RemoveAt(at)
+                self.pages.Insert(at, page)
+            }
+        }
+    }
+
+    fn loadFolder(&self, folder String) void {
+        const found = sinty.FolderNames(folder)
+        const source = if text.Contains(folder, "/tldr/") { tldrSource() } else { ownSource() }
+        const names = found.Sorted()
+        var index = 0
+        while index < names.Len() {
+            const name = names.At(index)
+            index += 1
+            if !text.EndsWith(name, ".md") { continue }
+            self.addPages(parseCheatsheet(sinty.ReadTextFile(folder + "/" + name), source))
+        }
+    }
+
+    fn loadDefault(&self) void {
+        self.addPages(parseCheatsheet(bundledCheatsheet(), ownSource()))
+        const folders = cheatFolders()
+        var index = 0
+        while index < folders.Len() {
+            self.loadFolder(folders.At(index))
+            index += 1
+        }
+        self.pages.Sort(fn(first cheatPage, second cheatPage) i32 { cells.CompareTexts(first.name, second.name) })
+    }
+}
+
+fn newCheatsheet() cheatsheet { cheatsheet { pages = col.NewVec<cheatPage>() hasTldr = false } }
+
+fn pageIndex(pages col.Vec<cheatPage>, name String) i32 {
+    var found = -1
+    pages.Each(fn(index i32, page cheatPage) void capture(name, &found) {
+        if found < 0 && text.Equal(page.name, name) { found = index }
+    })
+    found
+}
+
+/// Reads pages written in the format of tldr.
+fn parseCheatsheet(source String, kind String) col.Vec<cheatPage> {
+    var result = col.NewVec<cheatPage>()
+    var page Option<cheatPage> = .None
+    var pending = ""
+    const lines = texts.Split(source, 10)
+    var index = 0
+    while index < lines.Len() {
+        const line = texts.TrimSpace(lines.At(index))
+        index += 1
+        if text.StartsWith(line, "# ") {
+            keepPage(&result, replace page with .None)
+            page = .Some(cheatPage {
+                name = texts.TrimSpace(after(line, 2)) summary = "" source = text.Copy(kind) examples = col.NewVec<cheatExample>()
+            })
+            pending = ""
+            continue
+        }
+        if page.IsNone() { continue }
+        if text.StartsWith(line, "> ") {
+            const part = texts.TrimSpace(after(line, 2))
+            if text.StartsWith(part, "More information") || text.StartsWith(part, "See also") { continue }
+            const taken = replace page with .None else { continue }
+            var changed = taken
+            changed.summary = if changed.summary == "" { part } else { changed.summary + " " + part }
+            page = .Some(changed)
+            continue
+        }
+        if text.StartsWith(line, "- ") {
+            const title = texts.TrimSpace(after(line, 2))
+            pending = if text.EndsWith(title, ":") { texts.Slice(title, 0, text.ByteLen(title) - 1) } else { title }
+            continue
+        }
+        const size = text.ByteLen(line)
+        if size <= 2 || !text.StartsWith(line, "`") || !text.EndsWith(line, "`") { continue }
+        const taken = replace page with .None else { continue }
+        var changed = taken
+        changed.examples.Push(cheatExample { description = replace pending with "" command = texts.Slice(line, 1, size - 1) })
+        page = .Some(changed)
+    }
+    keepPage(&result, replace page with .None)
+    result
+}
+
+fn keepPage(&pages col.Vec<cheatPage>, $page Option<cheatPage>) void {
+    const found = page else { return }
+    if found.examples.Len() > 0 { pages.Push(found) }
+}
+
+/// The folders that may hold more pages.
+fn cheatFolders() texts.List {
+    var bases = listOf(gio.XdgUserDataDir())
+    const shared = sinty.SystemDataDirs()
+    var index = 0
+    while index < shared.Len() {
+        bases.Append(text.Copy(shared.At(index)))
+        index += 1
+    }
+    var folders = texts.NewList()
+    index = 0
+    while index < bases.Len() {
+        const base = bases.At(index)
+        index += 1
+        folders.Append(base + "/singularity-leafs/cheatsheet")
+        folders.Append(base + "/tldr/pages/common")
+        folders.Append(base + "/tldr/pages/linux")
+    }
+    folders
+}
+
+fn stripPlaceholders(command String) String { texts.Replace(texts.Replace(command, "{{", ""), "}}", "") }
+
+/// The command as markup, with its placeholders in italics.
+fn placeholderMarkup(command String) String {
+    var out = ""
+    var rest = text.Copy(command)
+    while true {
+        const open = findFirst(rest, "{{") else { break }
+        const inner = after(rest, open + 2)
+        const close = findFirst(inner, "}}") else { break }
+        out += gio.MarkupEscapeText(texts.Slice(rest, 0, open)) + "<i>" + gio.MarkupEscapeText(texts.Slice(inner, 0, close)) + "</i>"
+        rest = after(inner, close + 2)
+    }
+    out + gio.MarkupEscapeText(stripPlaceholders(rest))
+}
+
+fn cheatTerms(query String) texts.List {
+    const words = texts.Split(texts.Lower(texts.TrimSpace(query)), 32)
+    var terms = texts.NewList()
+    var index = 0
+    while index < words.Len() {
+        if words.At(index) != "" { terms.Append(text.Copy(words.At(index))) }
+        index += 1
+    }
+    terms
+}
+
+fn cheatMatches(terms texts.List, name String, summary String, description String, command String) bool {
+    if terms.Len() == 0 return true
+    const hay = texts.Lower(name + "\n" + summary + "\n" + description + "\n" + stripPlaceholders(command))
+    var index = 0
+    while index < terms.Len() {
+        if !text.Contains(hay, terms.At(index)) return false
+        index += 1
+    }
+    true
+}
+
+fn cheatRank(terms texts.List, name String) i32 {
+    if terms.Len() == 0 return 2
+    const lower = texts.Lower(name)
+    if text.Equal(lower, terms.At(0)) return 0
+    if text.StartsWith(lower, terms.At(0)) return 1
+    2
+}

@@ -1,0 +1,105 @@
+package main
+
+import sinty
+import sit.gio as gio
+import std.text
+import texts
+
+fn snapshotLines() i32 { 200 }
+
+fn snapshotCharacters() i32 { 65536 }
+
+fn snapshotSeparator() String { "------------------------------------------------" }
+
+fn stateDirectory() String { gio.XdgUserDataDir() + "/singularity/leafs" }
+
+fn historyPath(id String) String { stateDirectory() + "/history-" + id + ".hist" }
+
+fn snapshotPath(id String) String { stateDirectory() + "/snapshot-" + id + ".txt" }
+
+fn commandPath(id String) String { stateDirectory() + "/command-" + id + ".state" }
+
+/// The environment of the shell of a leaf, with a history of its own.
+fn shellEnvironment(id String) texts.List {
+    if !sinty.FileExists(historyPath(id)) { discard sinty.WritePrivateFile(historyPath(id), "") }
+    const prompt = stateDirectory() + "/prompt.sh"
+    discard sinty.WritePrivateFile(prompt, promptScript())
+    const named = sinty.SetEnvironment(sinty.CurrentEnvironment(), "HISTFILE", historyPath(id))
+    const sized = sinty.SetEnvironment(named, "HISTSIZE", "10000")
+    const filed = sinty.SetEnvironment(sized, "HISTFILESIZE", "10000")
+    const state = sinty.SetEnvironment(filed, "LEAFS_COMMAND_STATE_FILE", commandPath(id))
+    sinty.SetEnvironment(state, "LEAFS_PROMPT_FILE", prompt)
+}
+
+/// The command of the shell; bash also reads the file that keeps the history of the leaf.
+fn shellArguments(id String, shell String) texts.List {
+    if shell != "bash" && !text.EndsWith(shell, "/bash") return listOf(shell)
+    const path = stateDirectory() + "/bashrc-" + id + ".sh"
+    discard sinty.WritePrivateFile(path, historyScript())
+    var arguments = listOf(shell)
+    arguments.Append("--rcfile")
+    arguments.Append(path)
+    arguments.Append("-i")
+    arguments
+}
+
+/// What the leaf showed when it closed, or its last command.
+fn previousContext(id String) String {
+    const snapshot = texts.TrimSpace(sinty.ReadTextFile(snapshotPath(id)))
+    const context = if snapshot == "" { commandContext(id) } else { snapshot }
+    if context == "" return ""
+    const plain = texts.Replace(texts.Replace(withoutControls(context), "\r", ""), "\n", "\r\n")
+    plain + "\r\n" + snapshotSeparator() + "\r\n"
+}
+
+fn commandContext(id String) String {
+    const state = sinty.ReadTextFile(commandPath(id))
+    const newline = findFirst(state, "\n") else { return "" }
+    const status = texts.TrimSpace(texts.Slice(state, 0, newline))
+    const command = texts.TrimSpace(after(state, newline + 1))
+    if command == "" return ""
+    "Last command: " + command + "\nExit status: " + status
+}
+
+fn withoutControls(value String) String {
+    const size = text.ByteLen(value)
+    var clean = ""
+    var from u64 = 0
+    var at u64 = 0
+    while at < size {
+        const code = texts.ByteAt(value, at)
+        const control = (code < 32 && code != 9 && code != 10 && code != 13) || code == 127
+        if control {
+            clean += texts.Slice(value, from, at)
+            from = at + 1
+        }
+        at += 1
+    }
+    clean + after(value, from)
+}
+
+/// Picks what to keep of the text of a terminal, or nothing when it only shows an unused prompt.
+fn snapshotOf(shown String, used bool) Option<String> {
+    var body = text.Copy(shown)
+    var continued = false
+    match findLast(shown, snapshotSeparator()) {
+        Some(at): {
+            continued = true
+            body = after(shown, at + text.ByteLen(snapshotSeparator()))
+        }
+        None: {}
+    }
+    const trimmed = texts.TrimSpace(body)
+    if trimmed == "" return .None
+    const lines = texts.Split(trimmed, 10)
+    if continued && lines.Len() < 2 return .None
+    if !continued && lines.Len() < 2 && !used return .None
+    var index = 0
+    if lines.Len() > snapshotLines() { index = lines.Len() - snapshotLines() }
+    var kept = texts.NewList()
+    while index < lines.Len() {
+        kept.Append(text.Copy(lines.At(index)))
+        index += 1
+    }
+    .Some(lastCharacters(texts.Join(kept, "\n"), snapshotCharacters()))
+}

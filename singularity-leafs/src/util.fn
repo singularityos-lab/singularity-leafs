@@ -1,0 +1,93 @@
+package main
+
+import sinty.i18n as i18n
+import std.format
+import std.text
+import texts
+
+fn tr(message String) String { i18n.TrIn("singularity-leafs", message) }
+
+fn number(value i32) String { format.I64(i64.From(value)) }
+
+fn copyTexts(source texts.List) texts.List {
+    var copied = texts.NewList()
+    var index = 0
+    while index < source.Len() {
+        copied.Append(text.Copy(source.At(index)))
+        index += 1
+    }
+    copied
+}
+
+fn listOf(first String) texts.List {
+    var made = texts.NewList()
+    made.Append(text.Copy(first))
+    made
+}
+
+/// Puts a text at a place of a list.
+fn insertText(&list texts.List, index i32, value String) void {
+    var grown = texts.NewList()
+    var at = 0
+    while at < list.Len() {
+        if at == index { grown.Append(text.Copy(value)) }
+        grown.Append(text.Copy(list.At(at)))
+        at += 1
+    }
+    if index >= list.Len() { grown.Append(text.Copy(value)) }
+    list = grown
+}
+
+fn after(value String, from u64) String {
+    const size = text.ByteLen(value)
+    if from >= size return ""
+    texts.Slice(value, from, size)
+}
+
+fn findFirst(value String, part String) Option<u64> { text.Find(value, part) }
+
+fn findLast(value String, part String) Option<u64> {
+    var found Option<u64> = .None
+    var from u64 = 0
+    while true {
+        const at = text.Find(after(value, from), part) else { break }
+        found = .Some(from + at)
+        from = from + at + 1
+    }
+    found
+}
+
+fn clampInt(value i32, least i32, most i32) i32 {
+    if value < least return least
+    if value > most return most
+    value
+}
+
+fn isContinuation(code u64) bool { code >= 128 && code < 192 }
+
+/// Lists the characters of a text, each as a text.
+fn characters(value String) texts.List {
+    var found = texts.NewList()
+    const size = text.ByteLen(value)
+    var start u64 = 0
+    while start < size {
+        var end = start + 1
+        while end < size && isContinuation(texts.ByteAt(value, end)) { end += 1 }
+        found.Append(texts.Slice(value, start, end))
+        start = end
+    }
+    found
+}
+
+/// Keeps at most the last characters of a text.
+fn lastCharacters(value String, most i32) String {
+    var at = text.ByteLen(value)
+    var count = 0
+    while at > 0 && count < most {
+        at -= 1
+        if !isContinuation(texts.ByteAt(value, at)) { count += 1 }
+    }
+    after(value, at)
+}
+
+fn escape() String { texts.FromCode(27) }

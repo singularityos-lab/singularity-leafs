@@ -1,0 +1,399 @@
+package main
+
+import sinty
+import sinty.collections as col
+import sit
+import std.text
+import texts
+
+fn cheatClosedCode() u64 { 7106 }
+
+/// One row of the cheatsheet: an example of a command or a shortcut.
+struct cheatEntry implements col.Cloner<cheatEntry> {
+    group String
+    summary String
+    page bool
+    description String
+    command String
+
+    fn Clone(self) cheatEntry {
+        cheatEntry {
+            group = text.Copy(self.group) summary = text.Copy(self.summary) page = self.page
+            description = text.Copy(self.description) command = text.Copy(self.command)
+        }
+    }
+
+    fn matches(self, terms texts.List) bool { cheatMatches(terms, self.group, self.summary, self.description, self.command) }
+
+    fn rank(self, terms texts.List) i32 { if self.page { cheatRank(terms, self.group) } else { 3 } }
+}
+
+struct cheatState {
+    entries col.Vec<cheatEntry>
+    loaded bool
+    hasTldr bool
+    terms texts.List
+    panel Option<sinty.FloatingPanel>
+    target String
+}
+
+@threadlocal
+var cheat cheatState = cheatState {
+    entries = col.NewVec<cheatEntry>() loaded = false hasTldr = false terms = texts.NewList() panel = .None target = ""
+}
+
+fn shortcutEntry(section String, keys String, description String) cheatEntry {
+    cheatEntry { group = text.Copy(section) summary = "" page = false description = text.Copy(description) command = text.Copy(keys) }
+}
+
+fn cheatShortcuts() col.Vec<cheatEntry> {
+    const leaf = tr("Leafs")
+    const shell = tr("Command Line")
+    var list = col.NewVec<cheatEntry>()
+    list.Push(shortcutEntry(leaf, "Ctrl+Shift+N", tr("New leaf beside this one")))
+    list.Push(shortcutEntry(leaf, "Ctrl+Shift+T", tr("New tab in this leaf")))
+    list.Push(shortcutEntry(leaf, "Ctrl+Shift+B", tr("New bloom, a floating terminal")))
+    list.Push(shortcutEntry(leaf, "Ctrl+Shift+C", tr("Copy the selection")))
+    list.Push(shortcutEntry(leaf, "Ctrl+Shift+V", tr("Paste")))
+    list.Push(shortcutEntry(leaf, "Ctrl+Shift+W", tr("Close the window")))
+    list.Push(shortcutEntry(leaf, "Ctrl+Shift+H", tr("Show or hide this cheatsheet")))
+    list.Push(shortcutEntry(leaf, "Ctrl+Plus", tr("Zoom in")))
+    list.Push(shortcutEntry(leaf, "Ctrl+Minus", tr("Zoom out")))
+    list.Push(shortcutEntry(leaf, "Ctrl+0", tr("Actual size")))
+    list.Push(shortcutEntry(leaf, "Ctrl+Comma", tr("Settings")))
+    list.Push(shortcutEntry(leaf, "F11", tr("Fullscreen")))
+    list.Push(shortcutEntry(shell, "Tab", tr("Complete a command or file name")))
+    list.Push(shortcutEntry(shell, "Ctrl+R", tr("Search the command history")))
+    list.Push(shortcutEntry(shell, "Ctrl+C", tr("Stop the running command")))
+    list.Push(shortcutEntry(shell, "Ctrl+Z", tr("Pause the running command")))
+    list.Push(shortcutEntry(shell, "Ctrl+D", tr("End input or close the shell")))
+    list.Push(shortcutEntry(shell, "Ctrl+L", tr("Clear the screen")))
+    list.Push(shortcutEntry(shell, "Ctrl+A", tr("Go to the start of the line")))
+    list.Push(shortcutEntry(shell, "Ctrl+E", tr("Go to the end of the line")))
+    list.Push(shortcutEntry(shell, "Ctrl+U", tr("Delete to the start of the line")))
+    list.Push(shortcutEntry(shell, "Ctrl+K", tr("Delete to the end of the line")))
+    list.Push(shortcutEntry(shell, "Ctrl+W", tr("Delete the previous word")))
+    list.Push(shortcutEntry(shell, "Alt+.", tr("Insert the last argument of the previous command")))
+    list
+}
+
+/// Reads the pages the first time the cheatsheet opens.
+fn loadCheats() void {
+    if cheat.With(fn(held cheatState) bool { held.loaded }) return
+    var sheet = newCheatsheet()
+    sheet.loadDefault()
+    var entries = col.NewVec<cheatEntry>()
+    sheet.pages.Each(fn(index i32, page cheatPage) void capture(&entries) {
+        discard index
+        page.examples.Each(fn(at i32, example cheatExample) void capture(&entries, page) {
+            discard at
+            entries.Push(cheatEntry {
+                group = text.Copy(page.name) summary = text.Copy(page.summary) page = true
+                description = text.Copy(example.description) command = text.Copy(example.command)
+            })
+        })
+    })
+    cheatShortcuts().Each(fn(index i32, shortcut cheatEntry) void capture(&entries) {
+        discard index
+        entries.Push(shortcut.Clone())
+    })
+    const hasTldr = sheet.hasTldr
+    cheat.Edit(fn(&held cheatState) void capture($entries, hasTldr) {
+        held.entries = entries
+        held.hasTldr = hasTldr
+        held.loaded = true
+    })
+}
+
+fn cheatTermsNow() texts.List { cheat.With(fn(held cheatState) texts.List { copyTexts(held.terms) }) }
+
+fn rowOrder(row sit.ListBoxRow) i32 { processNumber(row.GetName()) }
+
+fn entryOf(row sit.ListBoxRow) Option<cheatEntry> { entryAt(rowOrder(row)) }
+
+fn entryAt(order i32) Option<cheatEntry> {
+    cheat.With(fn(held cheatState) Option<cheatEntry> capture(order) {
+        if order < 0 || order >= held.entries.Len() return .None
+        .Some(col.At(held.entries, order))
+    })
+}
+
+fn rowMatches(row sit.ListBoxRow) bool {
+    const order = rowOrder(row)
+    cheat.With(fn(held cheatState) bool capture(order) {
+        if order < 0 || order >= held.entries.Len() return false
+        var matched = false
+        discard held.entries.Visit(order, fn(entry cheatEntry) void capture(held, &matched) { matched = entry.matches(held.terms) })
+        matched
+    })
+}
+
+fn rowRank(order i32) i32 {
+    cheat.With(fn(held cheatState) i32 capture(order) {
+        var rank = 3
+        discard held.entries.Visit(order, fn(entry cheatEntry) void capture(held, &rank) { rank = entry.rank(held.terms) })
+        rank
+    })
+}
+
+fn compareRows(first sit.ListBoxRow, second sit.ListBoxRow) i32 {
+    const a = rowOrder(first)
+    const b = rowOrder(second)
+    const ranks = rowRank(a) - rowRank(b)
+    if ranks != 0 return ranks
+    a - b
+}
+
+fn cheatRow(entry cheatEntry, order i32) sit.ListBoxRow {
+    const row = sit.NewListBoxRow()
+    row.SetName(number(order))
+    const box = if entry.page { sit.NewBox(.Vertical, 2) } else { sit.NewBox(.Horizontal, 12) }
+    box.SetMarginTop(6)
+    box.SetMarginBottom(6)
+    box.SetMarginStart(12)
+    box.SetMarginEnd(12)
+    row.SetActivatable(entry.page)
+    if entry.description != "" || !entry.page {
+        const words = sit.NewLabel(entry.description)
+        words.SetXalign(0.0)
+        words.SetWrap(true)
+        if entry.page {
+            words.SetWrapMode(.WordChar)
+            words.AddCssClass("caption")
+            words.AddCssClass("dim-label")
+        } else {
+            words.SetHexpand(true)
+        }
+        box.Append(words)
+    }
+    if entry.page {
+        const code = sit.NewLabel("")
+        code.SetUseMarkup(true)
+        code.SetMarkup(placeholderMarkup(entry.command))
+        code.SetXalign(0.0)
+        code.SetWrap(true)
+        code.SetWrapMode(.Char)
+        code.AddCssClass("leafs-cheat-code")
+        box.Append(code)
+        row.SetTooltipText(tr("Insert into the terminal"))
+        sinty.SetAccessibleLabel(row, entry.description + ": " + stripPlaceholders(entry.command))
+    } else {
+        const keys = sit.NewLabel(entry.command)
+        keys.AddCssClass("leafs-cheat-keys")
+        keys.SetValign(.Center)
+        box.Append(keys)
+    }
+    row.SetChild(box)
+    row
+}
+
+/// Shows the name of a group over its first row.
+fn updateCheatHeader(row sit.ListBoxRow, before sit.ListBoxRow) void {
+    const entry = entryOf(row) else { return }
+    const first = !before.IsAlive()
+    if !first {
+        match entryOf(before) {
+            Some(previous): {
+                if text.Equal(previous.group, entry.group) && previous.page == entry.page {
+                    row.UnsetHeader()
+                    return
+                }
+            }
+            None: {}
+        }
+    }
+    const box = sit.NewBox(.Vertical, 2)
+    box.SetMarginTop(if first { 4 } else { 14 })
+    box.SetMarginBottom(2)
+    box.SetMarginStart(12)
+    box.SetMarginEnd(12)
+    const title = sit.NewLabel(entry.group)
+    title.SetXalign(0.0)
+    title.AddCssClass("heading")
+    if entry.page { title.AddCssClass("leafs-cheat-name") }
+    box.Append(title)
+    if entry.page && entry.summary != "" {
+        const summary = sit.NewLabel(entry.summary)
+        summary.SetXalign(0.0)
+        summary.SetWrap(true)
+        summary.AddCssClass("caption")
+        box.Append(summary)
+    }
+    row.SetHeader(box)
+}
+
+/// The first row shown that holds a command.
+fn firstCheatRow(list sit.ListBox) Option<cheatEntry> {
+    var index = 0
+    while true {
+        const row = list.GetRowAtIndex(index) else { return .None }
+        index += 1
+        if !rowMatches(row) { continue }
+        const entry = entryOf(row) else { continue }
+        if entry.page return .Some(entry)
+    }
+    .None
+}
+
+fn anyCheatRow() bool {
+    cheat.With(fn(held cheatState) bool {
+        var any = false
+        held.entries.Each(fn(index i32, entry cheatEntry) void capture(held, &any) {
+            discard index
+            if !any && entry.matches(held.terms) { any = true }
+        })
+        any
+    })
+}
+
+fn insertCheat(entry cheatEntry) void {
+    if !entry.page return
+    const pane = cheatTarget() else { return }
+    pane.screen.Write(stripPlaceholders(entry.command))
+    pane.focus()
+}
+
+/// The content of the panel, with its search entry.
+fn cheatContent() sit.Box {
+    const root = sit.NewBox(.Vertical, 8)
+    root.AddCssClass("leafs-cheatsheet")
+    root.SetMarginTop(40)
+    root.SetMarginStart(8)
+    root.SetMarginEnd(8)
+    root.SetMarginBottom(8)
+    const search = sinty.NewSearchEntry(tr("Search commands and shortcuts"))
+    root.Append(search.Root)
+    const list = sit.NewListBox()
+    list.SetSelectionMode(.None)
+    list.AddCssClass("leafs-cheat-list")
+    cheat.With(fn(held cheatState) void capture(list) {
+        held.entries.Each(fn(index i32, entry cheatEntry) void capture(list) { list.Append(cheatRow(entry, index)) })
+    })
+    list.SetFilterFunc(fn(row sit.ListBoxRow) bool { rowMatches(row) })
+    list.SetSortFunc(fn(first sit.ListBoxRow, second sit.ListBoxRow) i32 { compareRows(first, second) })
+    list.SetHeaderFunc(fn(row sit.ListBoxRow, before sit.ListBoxRow) void { updateCheatHeader(row, before) })
+    discard list.OnRowActivated(fn(row sit.ListBoxRow) void {
+        const entry = entryOf(row) else { return }
+        insertCheat(entry)
+    })
+    const scroller = sit.NewScrolledWindow()
+    scroller.SetPolicy(.Never, .Automatic)
+    scroller.SetVexpand(true)
+    scroller.SetChild(list)
+    const empty = sinty.NewStatusPage("system-search", tr("No Results"), tr("Try another command name or a word from what you want to do."))
+    empty.SetCompact(true)
+    const stack = sit.NewStack()
+    stack.SetVexpand(true)
+    discard stack.AddNamed(scroller, "list")
+    discard stack.AddNamed(empty.Root, "empty")
+    root.Append(stack)
+    const entry = search.Entry
+    discard entry.OnSearchChanged(fn() void capture(entry, list, stack) {
+        const terms = cheatTerms(entry.GetText())
+        cheat.Edit(fn(&held cheatState) void capture($terms) { held.terms = terms })
+        list.InvalidateFilter()
+        list.InvalidateSort()
+        list.InvalidateHeaders()
+        stack.SetVisibleChildName(if anyCheatRow() { "list" } else { "empty" })
+    })
+    discard entry.OnActivate(fn() void capture(list) {
+        const first = firstCheatRow(list) else { return }
+        insertCheat(first)
+    })
+    const credit = sit.NewLabel("")
+    credit.SetWrap(true)
+    credit.SetXalign(0.0)
+    credit.AddCssClass("caption")
+    credit.AddCssClass("dim-label")
+    if cheat.With(fn(held cheatState) bool { held.hasTldr }) {
+        credit.SetMarkup(tr("Command pages from <a href=\"https://tldr.sh\">tldr-pages</a>, licensed under <a href=\"https://creativecommons.org/licenses/by/4.0/\">CC BY 4.0</a>."))
+    } else {
+        credit.SetLabel(tr("Click a command to insert it. Words in italics are placeholders to replace."))
+    }
+    root.Append(credit)
+    const keys = sit.NewEventControllerKey()
+    discard keys.OnKeyPressed(fn(value u32, code u32, modifiers u32) bool {
+        discard code
+        discard modifiers
+        if value != 65307 return false
+        closeCheatsheet()
+        true
+    })
+    root.AddController(keys)
+    discard root.OnMap(fn() void capture(entry) {
+        discard sit.AddIdle(sit.PriorityDefault(), fn() bool capture(entry) {
+            if entry.IsAlive() { discard entry.GrabFocus() }
+            false
+        })
+    })
+    root
+}
+
+fn shownCheatPanel() Option<sinty.FloatingPanel> { cheat.With(fn(held cheatState) Option<sinty.FloatingPanel> { held.panel }) }
+
+fn toggleCheatsheet() void {
+    match shownCheatPanel() {
+        Some(panel): {
+            if panel.IsShown() {
+                closeCheatsheet()
+                return
+            }
+        }
+        None: {}
+    }
+    const main = mainLeafsWindow() else { return }
+    var window = main
+    var target = ""
+    match focusedLeaf() {
+        Some(pane): {
+            target = text.Copy(pane.id)
+            match windowOf(pane) {
+                Some(found): { window = found }
+                None: {}
+            }
+        }
+        None: {}
+    }
+    loadCheats()
+    cheat.Edit(fn(&held cheatState) void capture($target) {
+        held.target = target
+        held.terms = texts.NewList()
+    })
+    const overlay = window.overlay
+    const panel = sinty.NewFloatingPanel(overlay, leafsHost().Emitter(), cheatClosedCode())
+    panel.SetTitle(tr("Cheatsheet"))
+    panel.Root.AddCssClass("leafs-cheat-panel")
+    panel.SetContent(cheatContent())
+    const width = clampInt(overlay.GetWidth() - 24, 260, 380)
+    const height = clampInt(overlay.GetHeight() - 24, 280, 560)
+    panel.SetSize(width, height)
+    const left = overlay.GetWidth() - width - 12
+    panel.Place(if left > 0 { left } else { 0 }, 12)
+    cheat.Edit(fn(&held cheatState) void capture(panel) { held.panel = .Some(panel) })
+}
+
+/// The close button took the panel away.
+fn cheatPanelClosed() void {
+    cheat.Edit(fn(&held cheatState) void { held.panel = .None })
+    focusCheatTarget()
+}
+
+fn closeCheatsheet() void {
+    match shownCheatPanel() {
+        Some(panel): panel.Dismiss()
+        None: {}
+    }
+    cheatPanelClosed()
+}
+
+fn cheatTarget() Option<leafPane> {
+    const id = cheat.With(fn(held cheatState) String { text.Copy(held.target) })
+    const known = leafById(id)
+    if known.IsSome() return known
+    focusedLeaf()
+}
+
+fn focusCheatTarget() void {
+    const pane = cheatTarget() else { return }
+    pane.focus()
+}

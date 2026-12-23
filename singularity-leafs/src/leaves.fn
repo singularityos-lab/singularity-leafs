@@ -1,0 +1,278 @@
+package main
+
+import sinty
+import sinty.collections as col
+import sit
+import std.text
+import texts
+
+fn emptyList() texts.List { texts.NewList() }
+
+/// Opens a leaf in a tile of its own beside another one.
+fn insertLeafAfter(beside Option<leafPane>, directory String, command texts.List) leafPane {
+    const pane = newLeafPane(directory, "", command, .None)
+    var target = mainLeafsWindow()
+    var place = -1
+    var tilePlace = -1
+    match beside {
+        Some(other): {
+            target = windowOf(other)
+            place = paneIndex(allLeaves(), other.id) + 1
+            match cellOf(other) {
+                Some(tile): {
+                    match windowOf(other) {
+                        Some(window): { tilePlace = cellIndex(window.tiles(), tile.id) + 1 }
+                        None: {}
+                    }
+                }
+                None: {}
+            }
+        }
+        None: {}
+    }
+    listLeaf(pane, if place == 0 { -1 } else { place })
+    const cell = newLeafCell()
+    cell.addLeaf(pane, true)
+    match target {
+        Some(window): {
+            window.insertTile(if tilePlace == 0 { -1 } else { tilePlace }, cell)
+            window.forgetLayout()
+            window.rebuild()
+        }
+        None: {}
+    }
+    queueSaveSession()
+    pane.focus()
+    pane
+}
+
+/// Opens a leaf as a tab of the tile of another one.
+fn insertTabAfter(beside Option<leafPane>, directory String, command texts.List) leafPane {
+    match beside {
+        Some(other): {
+            match cellOf(other) {
+                Some(cell): {
+                    const pane = newLeafPane(directory, "", command, .None)
+                    listLeaf(pane, paneIndex(allLeaves(), other.id) + 1)
+                    cell.addLeaf(pane, true)
+                    queueSaveSession()
+                    pane.focus()
+                    return pane
+                }
+                None: { return insertLeafAfter(.Some(other.Clone()), directory, command) }
+            }
+        }
+        None: {}
+    }
+    insertLeafAfter(.None, directory, command)
+}
+
+fn newFlowerWindow() leafsWindow {
+    const flower = newLeafsWindow()
+    const kept = flower.Clone()
+    leafs.Edit(fn(&held leafsState) void capture($kept) { held.flowers.Push(kept) })
+    followWindow(flower)
+    flower
+}
+
+/// Saves the session when a window closes, and ends its leaves when it is gone.
+fn followWindow(window leafsWindow) void {
+    const native = window.window.Window
+    discard native.OnCloseRequest(fn() bool {
+        saveSession()
+        false
+    })
+    const gone = window.Clone()
+    discard native.OnDestroy(fn() void capture($gone) { forgetWindow(gone) })
+}
+
+fn forgetWindow(window leafsWindow) void {
+    window.leaves().Each(fn(index i32, pane leafPane) void {
+        discard index
+        pane.prepareClose()
+        pane.release()
+        unlistLeaf(pane)
+    })
+    leafs.Edit(fn(&held leafsState) void capture(window) {
+        const at = windowAt(held.flowers, window)
+        if at >= 0 { held.flowers.RemoveAt(at) }
+        const main = match held.main {
+            Some(found): found.same(window)
+            None: false
+        }
+        if main { held.main = .None }
+    })
+}
+
+/// Opens a new window with a fresh leaf.
+fn openFlower(directory String) void {
+    const flower = newFlowerWindow()
+    const pane = newLeafPane(directory, "", emptyList(), .None)
+    listLeaf(pane, -1)
+    const cell = newLeafCell()
+    cell.addLeaf(pane, true)
+    flower.insertTile(-1, cell)
+    flower.rebuild()
+    queueSaveSession()
+    flower.window.Present()
+    pane.focus()
+}
+
+/// Moves a leaf to a window of its own, unless it is alone already.
+fn detachLeaf(pane leafPane) void {
+    const source = windowOf(pane) else { return }
+    if source.leaves().Len() <= 1 return
+    const cell = cellOf(pane) else { return }
+    cell.removeLeaf(pane)
+    if cell.count() == 0 {
+        source.removeFromLayout(cell)
+        source.dropTile(cell)
+    }
+    const flower = newFlowerWindow()
+    const moved = newLeafCell()
+    moved.addLeaf(pane, true)
+    flower.insertTile(-1, moved)
+    source.rebuild()
+    flower.rebuild()
+    queueSaveSession()
+    flower.window.Present()
+    pane.focus()
+}
+
+/// Takes a dragged leaf to a side of another one, or among its tabs.
+fn dropTile(sourceId String, target leafPane, zone sinty.TileZone) void {
+    const source = leafById(sourceId) else { return }
+    if source.same(target) return
+    const from = windowOf(source) else { return }
+    const to = windowOf(target) else { return }
+    if !from.same(to) && from.leaves().Len() <= 1 return
+    const sourceCell = cellOf(source) else { return }
+    const targetCell = cellOf(target) else { return }
+    if text.Equal(sourceCell.id, targetCell.id) && sinty.TileZoneCenter(zone) {
+        sourceCell.show(source)
+        source.focus()
+        return
+    }
+    discard from.layout()
+    if !from.same(to) { discard to.layout() }
+    sourceCell.removeLeaf(source)
+    if sourceCell.count() == 0 {
+        from.removeFromLayout(sourceCell)
+        from.dropTile(sourceCell)
+    }
+    unlistLeaf(source)
+    const before = sinty.TileZoneBefore(zone)
+    const place = paneIndex(allLeaves(), target.id)
+    listLeaf(source, if place < 0 { -1 } else { if before { place } else { place + 1 } })
+    if sinty.TileZoneCenter(zone) {
+        targetCell.addLeaf(source, true)
+    } else {
+        const moved = newLeafCell()
+        moved.addLeaf(source, true)
+        const at = cellIndex(to.tiles(), targetCell.id)
+        to.insertTile(if before { at } else { at + 1 }, moved)
+        to.placeInLayout(targetCell, moved, zone)
+    }
+    from.rebuild()
+    if !from.same(to) { to.rebuild() }
+    queueSaveSession()
+    source.focus()
+}
+
+/// Closes a leaf, with its window when it is the last one there.
+fn closeLeaf(pane leafPane) void {
+    if paneIndex(allLeaves(), pane.id) < 0 return
+    const window = windowOf(pane) else { return }
+    const main = isMainWindow(window)
+    if main && allLeaves().Len() == 1 {
+        pane.persist()
+        saveSession()
+        pane.prepareClose()
+        window.window.Window.Close()
+        return
+    }
+    const alone = window.leaves().Len() == 1
+    const emptied = removeLeaf(pane, window)
+    if alone && !main {
+        leafs.Edit(fn(&held leafsState) void capture(window) {
+            const at = windowAt(held.flowers, window)
+            if at >= 0 { held.flowers.RemoveAt(at) }
+        })
+        window.window.Window.Close()
+        saveSession()
+        return
+    }
+    if emptied { window.rebuild() }
+    saveSession()
+}
+
+/// Ends a leaf and tells whether its tile went away with it.
+fn removeLeaf(pane leafPane, window leafsWindow) bool {
+    var emptied = false
+    match cellOf(pane) {
+        Some(cell): {
+            cell.removeLeaf(pane)
+            emptied = cell.count() == 0
+            if emptied {
+                window.removeFromLayout(cell)
+                window.dropTile(cell)
+            }
+        }
+        None: {}
+    }
+    pane.prepareClose()
+    pane.release()
+    unlistLeaf(pane)
+    emptied
+}
+
+fn closeAllLeafs() void {
+    saveSession()
+    leafs.Edit(fn(&held leafsState) void { held.closing = true })
+    flowerWindows().Each(fn(index i32, flower leafsWindow) void {
+        discard index
+        flower.window.Window.Close()
+    })
+    match mainLeafsWindow() {
+        Some(main): main.window.Window.Close()
+        None: {}
+    }
+}
+
+fn pauseAll(stop bool) void {
+    allLeaves().Each(fn(index i32, pane leafPane) void capture(stop) {
+        discard index
+        pane.pause(stop)
+    })
+}
+
+fn leafTitleChanged(pane leafPane) void {
+    match cellOf(pane) {
+        Some(cell): cell.retitle(pane)
+        None: {}
+    }
+}
+
+/// Opens a floating terminal over the window with the keyboard.
+fn spawnBloom(label String, command String) void {
+    const main = mainLeafsWindow() else { return }
+    var window = main
+    var directory = ""
+    match focusedLeaf() {
+        Some(pane): {
+            directory = pane.directory()
+            match windowOf(pane) {
+                Some(found): { window = found }
+                None: {}
+            }
+        }
+        None: {}
+    }
+    const step = leafs.Edit(fn(&held leafsState) i32 {
+        const next = held.cascade
+        held.cascade = next + 1
+        next
+    })
+    const offset = 24 + (step % 6) * 28
+    openBloom(window.overlay, label, command, directory, offset, offset)
+}

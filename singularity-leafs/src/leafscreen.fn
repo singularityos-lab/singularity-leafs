@@ -1,0 +1,66 @@
+package main
+
+import sinty.terminal as vte
+import std.text
+import texts
+import vt
+
+/// The lines above the cursor with their colours, ready to be shown again.
+fn screenBefore(screen vte.TerminalView) String {
+    const row = i64.From(screen.CursorRow())
+    const first = screen.FirstLine()
+    if row <= first return ""
+    const shown = screen.TextRange(
+        vt.Position { Line = first Column = 0 },
+        vt.Position { Line = row - 1 Column = lastColumn(screen) },
+        true)
+    texts.Replace(texts.Replace(shown, "\r\n", "\n"), "\n", "\r\n") + escape() + "[0m\r\n"
+}
+
+/// The line of the cursor up to the cursor, as plain text.
+fn screenLine(screen vte.TerminalView) String {
+    const column = screen.CursorColumn()
+    if column == 0 return ""
+    const row = i64.From(screen.CursorRow())
+    screen.TextRange(vt.Position { Line = row Column = 0 }, vt.Position { Line = row Column = column - 1 }, false)
+}
+
+fn lastColumn(screen vte.TerminalView) u32 {
+    const columns = screen.Columns()
+    if columns == 0 return 0
+    columns - 1
+}
+
+/// The row of the cursor counted from the oldest line kept.
+fn absoluteRow(screen vte.TerminalView) i64 { i64.From(screen.CursorRow()) - screen.FirstLine() }
+
+/// The last lines shown, from a row counted like absoluteRow.
+fn screenTail(screen vte.TerminalView, from i64, lines i64) String {
+    const row = absoluteRow(screen)
+    var start = row - lines
+    if from > start { start = from }
+    if start < 0 { start = 0 }
+    const first = screen.FirstLine()
+    const shown = screen.TextRange(
+        vt.Position { Line = start + first Column = 0 },
+        vt.Position { Line = row + first Column = lastColumn(screen) },
+        false)
+    const rows = texts.Split(shown, 10)
+    var kept = texts.NewList()
+    var index = 0
+    while index < rows.Len() {
+        kept.Append(withoutTrailingSpace(rows.At(index)))
+        index += 1
+    }
+    texts.TrimSpace(texts.Join(kept, "\n"))
+}
+
+fn withoutTrailingSpace(value String) String {
+    var end = text.ByteLen(value)
+    while end > 0 {
+        const code = texts.ByteAt(value, end - 1)
+        if code != 32 && (code < 9 || code > 13) break
+        end -= 1
+    }
+    texts.Slice(value, 0, end)
+}

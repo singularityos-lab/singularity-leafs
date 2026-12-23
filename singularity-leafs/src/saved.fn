@@ -1,0 +1,202 @@
+package main
+
+import sinty
+import sinty.collections as col
+import std.text
+import texts
+
+fn dockCode() u64 { 7001 }
+
+fn loadBlooms() void {
+    const saved = leafsSettings().GetStrv("blooms")
+    leafs.Edit(fn(&held leafsState) void capture(saved) {
+        held.blooms.Clear()
+        var index = 0
+        while index < saved.Len() {
+            match readBloom(saved.At(index)) {
+                Some(found): held.blooms.Push(found)
+                None: {}
+            }
+            index += 1
+        }
+    })
+}
+
+fn saveBlooms() void {
+    var lines = texts.NewList()
+    savedBlooms().Each(fn(index i32, each bloomDef) void capture(&lines) {
+        discard index
+        lines.Append(each.saved())
+    })
+    discard leafsSettings().SetStrv("blooms", lines)
+    updateDockMenu()
+}
+
+/// Keeps a bloom at a place of the list, or at the end.
+fn keepBloom(index i32, $made bloomDef) void {
+    leafs.Edit(fn(&held leafsState) void capture(index, $made) {
+        if index < 0 || index >= held.blooms.Len() {
+            held.blooms.Push(made)
+            return
+        }
+        held.blooms.RemoveAt(index)
+        held.blooms.Insert(index, made)
+    })
+    saveBlooms()
+}
+
+fn deleteBloom(index i32) void {
+    leafs.Edit(fn(&held leafsState) void capture(index) {
+        if index >= 0 && index < held.blooms.Len() { held.blooms.RemoveAt(index) }
+    })
+    saveBlooms()
+}
+
+/// Reads the saved connections, with their passwords from the keyring.
+fn loadSshSessions() void {
+    const saved = leafsSettings().GetStrv("ssh-sessions")
+    var index = 0
+    while index < saved.Len() {
+        const found = readSshSession(saved.At(index))
+        index += 1
+        const session = found else { continue }
+        const id = text.Copy(session.id)
+        const plain = session.plain
+        const kept = session.Clone()
+        leafs.Edit(fn(&held leafsState) void capture($kept) { held.remotes.Push(kept) })
+        if plain {
+            moveSshPassword(session)
+            continue
+        }
+        const owner = text.Copy(id)
+        readSshPassword(id, fn(password String) void capture($owner) { changeSsh(owner, password, false) })
+    }
+}
+
+/// Moves a password out of the settings once the keyring holds it.
+fn moveSshPassword(session sshSession) void {
+    const id = text.Copy(session.id)
+    const password = text.Copy(session.password)
+    keepSshPassword(session, fn(kept bool) void capture($id, $password) {
+        changeSsh(id, password, !kept)
+        saveSshSessions()
+    })
+}
+
+fn changeSsh(id String, password String, plain bool) void {
+    leafs.Edit(fn(&held leafsState) void capture(id, password, plain) {
+        const at = sshIndex(held.remotes, id)
+        if at < 0 return
+        discard held.remotes.Edit(at, fn(&session sshSession) void capture(password, plain) {
+            session.password = text.Copy(password)
+            session.plain = plain
+        })
+    })
+}
+
+fn sshIndex(list col.Vec<sshSession>, id String) i32 {
+    var found = -1
+    list.Each(fn(index i32, each sshSession) void capture(id, &found) {
+        if found < 0 && text.Equal(each.id, id) { found = index }
+    })
+    found
+}
+
+fn saveSshSessions() void {
+    var lines = texts.NewList()
+    sshSessions().Each(fn(index i32, each sshSession) void capture(&lines) {
+        discard index
+        lines.Append(each.saved())
+    })
+    discard leafsSettings().SetStrv("ssh-sessions", lines)
+    updateDockMenu()
+}
+
+/// Keeps a connection, in place of the one with the same id.
+fn saveSshSession($session sshSession) void {
+    const kept = session.Clone()
+    leafs.Edit(fn(&held leafsState) void capture($kept) {
+        const at = sshIndex(held.remotes, kept.id)
+        if at < 0 {
+            held.remotes.Push(kept)
+            return
+        }
+        held.remotes.RemoveAt(at)
+        held.remotes.Insert(at, kept)
+    })
+    saveSshSessions()
+    moveSshPassword(session)
+}
+
+fn deleteSshSession(index i32) void {
+    const list = sshSessions()
+    if index < 0 || index >= list.Len() return
+    forgetSshPassword(col.At(list, index).id)
+    leafs.Edit(fn(&held leafsState) void capture(index) { held.remotes.RemoveAt(index) })
+    saveSshSessions()
+}
+
+fn connectSsh(session sshSession) void { discard insertLeafAfter(focusedLeaf(), "", session.command()) }
+
+/// Opens a saved connection or a host from the search or the dock.
+fn openSshTarget(target String) void {
+    discard showLeafs()
+    if text.StartsWith(target, "session:") {
+        const session = sshSessionById(after(target, 8)) else { return }
+        connectSsh(session)
+        return
+    }
+    if text.StartsWith(target, "host:") {
+        var command = listOf("ssh")
+        command.Append(after(target, 5))
+        discard insertLeafAfter(focusedLeaf(), "", command)
+    }
+}
+
+fn updateDockMenu() void {
+    const remotes = sshSessions()
+    const blooms = savedBlooms()
+    leafs.Edit(fn(&held leafsState) void capture(remotes, blooms) {
+        if held.dock.Len() == 0 return
+        discard held.dock.Edit(0, fn(&dock sinty.DockMenu) void capture(remotes, blooms) { fillDockMenu(&dock, remotes, blooms) })
+    })
+}
+
+fn fillDockMenu(&dock sinty.DockMenu, remotes col.Vec<sshSession>, blooms col.Vec<bloomDef>) void {
+    dock.Clear()
+    var shown = 0
+    while shown < 6 && shown < remotes.Len() {
+        const session = col.At(remotes, shown)
+        dock.AddItem("session:" + session.id, session.shownName(), "network-server-symbolic")
+        shown += 1
+    }
+    if blooms.Len() > 0 && shown > 0 { dock.AddSeparator() }
+    var index = 0
+    while index < 6 && index < blooms.Len() {
+        const bloom = col.At(blooms, index)
+        const label = if bloom.label != "" { text.Copy(bloom.label) } else { text.Copy(bloom.command) }
+        dock.AddItem("bloom:" + number(index), label, "utilities-terminal-symbolic")
+        index += 1
+        shown += 1
+    }
+    if shown == 0 {
+        dock.Unpublish()
+        return
+    }
+    dock.Publish()
+}
+
+fn openDockItem(item String) void {
+    const main = mainLeafsWindow() else { return }
+    main.window.Present()
+    if text.StartsWith(item, "session:") {
+        openSshTarget(item)
+        return
+    }
+    if !text.StartsWith(item, "bloom:") return
+    const index = processNumber(after(item, 6))
+    const blooms = savedBlooms()
+    if index < 0 || index >= blooms.Len() return
+    const chosen = col.At(blooms, index)
+    spawnBloom(chosen.label, chosen.command)
+}

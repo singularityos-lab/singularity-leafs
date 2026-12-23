@@ -1,0 +1,144 @@
+package main
+
+import sinty
+import sinty.i18n as i18n
+import sinty.json as json
+import sinty.system as system
+import std.text
+import texts
+
+fn ids(joined String) texts.List {
+    if joined == "" return texts.NewList()
+    texts.Split(joined, 44)
+}
+
+fn shapeOf(tree sinty.TileTree, node i32) String {
+    if tree.IsTile(node) return tree.Tile(node)
+    const kind = if tree.Horizontal(node) { "H" } else { "V" }
+    kind + "(" + shapeOf(tree, tree.First(node)) + "," + shapeOf(tree, tree.Second(node)) + ")"
+}
+
+fn shape(tree sinty.TileTree) String { shapeOf(tree, 0) }
+
+fn ratiosOf(tree sinty.TileTree, node i32) String {
+    if tree.IsTile(node) return ""
+    texts.Replace(i18n.FormatFixed(positionRatio(tree, node), 2), ",", ".") + ";" + ratiosOf(tree, tree.First(node)) + ratiosOf(tree, tree.Second(node))
+}
+
+fn ratios(tree sinty.TileTree) String { ratiosOf(tree, 0) }
+
+fn balanced(cells String, width i32, height i32) sinty.TileTree {
+    const made = rebalanced(ids(cells), width, height) else { return sinty.NewTileTree() }
+    made
+}
+
+fn saved(tree sinty.TileTree, cells String) String {
+    var out = json.NewWriter(false)
+    writeLayout(&out, tree, 0, ids(cells))
+    out.Text()
+}
+
+fn restored(source String, cells String) Option<sinty.TileTree> { readLayout(parsedObject(source), ids(cells)) }
+
+test "the side of the first split" {
+    verify(firstSplitHorizontal(800, 600), "a wide window")
+    verify(!firstSplitHorizontal(600, 800), "a tall window")
+    verify(firstSplitHorizontal(600, 600), "a square window")
+    verify(firstSplitHorizontal(0, 0), "no size yet")
+}
+
+test "balanced tiles" {
+    verify(rebalanced(texts.NewList(), 800, 600).IsNone(), "no tiles")
+    verify(shape(balanced("a", 800, 600)) == "a", "one")
+    verify(shape(balanced("a,b", 800, 600)) == "H(a,b)", "two in a wide window")
+    verify(shape(balanced("a,b", 600, 800)) == "V(a,b)", "two in a tall window")
+    const three = balanced("a,b,c", 800, 600)
+    verify(shape(three) == "H(a,V(b,c))", "three")
+    verify(ratios(three) == "0.33;0.50;", "room of three")
+    const four = balanced("a,b,c,d", 800, 600)
+    verify(shape(four) == "H(V(a,b),V(c,d))", "four")
+    verify(ratios(four) == "0.50;0.50;0.50;", "room of four")
+    const five = balanced("a,b,c,d,e", 600, 800)
+    verify(shape(five) == "V(H(a,b),H(c,V(d,e)))", "five")
+    verify(ratios(five) == "0.40;0.50;0.33;0.50;", "room of five")
+    verify(texts.Join(five.Tiles(), ",") == "a,b,c,d,e", "order")
+}
+
+test "placing a tile" {
+    const start = balanced("a,b", 800, 600)
+    const below = placeCell(.Some(start), ids("a,b,c"), "b", "c", .Bottom)
+    verify(shape(below) == "H(a,V(b,c))", "below")
+    const above = placeCell(.Some(below), ids("d,a,b,c"), "a", "d", .Top)
+    verify(shape(above) == "H(V(d,a),V(b,c))", "above")
+    const left = placeCell(.Some(above), ids("d,a,e,b,c"), "b", "e", .Left)
+    verify(shape(left) == "H(V(d,a),V(H(e,b),c))", "left")
+    const right = placeCell(.Some(left), ids("d,a,e,b,f,c"), "c", "f", .Right)
+    verify(shape(right) == "H(V(d,a),V(H(e,b),H(c,f)))", "right")
+    verify(ratios(right) == "0.33;0.50;0.50;0.50;0.50;", "room")
+    verify(shape(placeCell(.None, ids("x"), "missing", "x", .Right)) == "x", "the first tile")
+    const lost = balanced("a,b", 800, 600)
+    verify(shape(placeCell(.Some(lost), ids("a,b,c"), "gone", "c", .Bottom)) == "V(a,H(b,c))", "a missing target")
+    const center = balanced("a,b", 800, 600)
+    const centered = placeCell(.Some(center), ids("a,b,c"), "a", "c", .Center)
+    verify(centered.Tiles().Len() == 3, "the center")
+}
+
+test "removing tiles" {
+    var tree = balanced("a,b,c,d", 800, 600)
+    verify(tree.Remove("b"), "b")
+    verify(shape(tree) == "H(a,V(c,d))", "without b")
+    verify(ratios(tree) == "0.33;0.50;", "room")
+    verify(!tree.Remove("b"), "b twice")
+    verify(tree.Remove("a"), "a")
+    verify(shape(tree) == "V(c,d)", "without a")
+    verify(tree.Remove("d"), "d")
+    verify(shape(tree) == "c", "one left")
+    verify(tree.Remove("c"), "c")
+    verify(tree.IsEmpty(), "none left")
+}
+
+test "moving a tile" {
+    var tree = balanced("a,b,c", 800, 600)
+    verify(tree.Remove("a"), "a")
+    verify(shape(placeCell(.Some(tree), ids("b,c,a"), "c", "a", .Right)) == "V(b,H(c,a))", "beside c")
+}
+
+test "saving and reading a layout" {
+    const four = balanced("a,b,c,d", 800, 600)
+    const tree = placeCell(.Some(four), ids("a,b,c,d,e"), "d", "e", .Left)
+    const source = saved(tree, "a,b,c,e,d")
+    verify(source == "{\"orientation\":\"horizontal\",\"start\":{\"orientation\":\"vertical\",\"start\":{\"cell\":0},\"end\":{\"cell\":1}},\"end\":{\"orientation\":\"vertical\",\"start\":{\"cell\":2},\"end\":{\"orientation\":\"horizontal\",\"start\":{\"cell\":3},\"end\":{\"cell\":4}}}}", "text")
+    const again = restored(source, "p,q,r,s,t") else {
+        fail("cannot read the layout back")
+        return
+    }
+    verify(shape(again) == "H(V(p,q),V(r,H(s,t)))", "shape")
+    verify(ratios(again) == "0.40;0.50;0.33;0.50;", "room")
+    verify(saved(again, "p,q,r,s,t") == source, "the same text")
+    const old = "{\"orientation\":\"vertical\",\"start\":{\"cell\":1},\"end\":{\"cell\":0}}"
+    const swapped = restored(old, "x,y") else {
+        fail("cannot read an old layout")
+        return
+    }
+    verify(shape(swapped) == "V(y,x)", "an old layout")
+    verify(restored(old, "x,y,z").IsNone(), "a tile is missing")
+    verify(restored(old, "x").IsNone(), "a tile too many")
+    verify(restored("{\"orientation\":\"vertical\",\"start\":{\"cell\":0},\"end\":{\"cell\":0}}", "x,y").IsNone(), "a tile twice")
+    verify(restored("{\"orientation\":\"diagonal\",\"start\":{\"cell\":0},\"end\":{\"cell\":1}}", "x,y").IsNone(), "an unknown side")
+    verify(restored("{\"orientation\":\"vertical\",\"start\":{\"cell\":0}}", "x,y").IsNone(), "half a split")
+    verify(restored("{\"cell\":5}", "x").IsNone(), "an unknown tile")
+    verify(readLayout(.None, ids("x")).IsNone(), "nothing saved")
+}
+
+test "the tiles shared with the shell" {
+    var tree = system.BalancedTileTree(ids("a,b,c"), true)
+    const copied = system.TileTreeFromJson(tree.ToJson(), ids("a,b,c")) else {
+        fail("cannot read the shared tiles")
+        return
+    }
+    var again = copied
+    verify(again.ToJson() == tree.ToJson(), "the same tiles")
+    verify(tree.Neighbor("a", .Right) == "b", "right of a")
+    verify(tree.Neighbor("c", .Up) == "b", "above c")
+    verify(tree.Neighbor("b", .Left) == "a", "left of b")
+}

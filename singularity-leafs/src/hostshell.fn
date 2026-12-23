@@ -1,0 +1,222 @@
+package main
+
+import sinty
+import sinty.cells as cells
+import sinty.terminal as vte
+import sit
+import sit.gio as gio
+import std.text
+import texts
+
+fn hostShellAccent() String { "#9b1c1c" }
+
+fn hostShellWarning() String {
+    "This shell runs directly on Sinty OS, outside the ush sandbox that normally protects your system and your files. Anything you run here can read, change or delete whatever your account can reach. A single mistyped command, such as rm -rf on the wrong folder, can erase your files for good."
+}
+
+fn hostShellLimits() String {
+    "Your home and personal folders cannot be deleted from here, and a program that deletes many files is paused until you allow it. That only limits the damage; it does not undo it. Continue only if you know what you are doing."
+}
+
+fn hostShellQuestion() String {
+    const bold = escape() + "[1m"
+    const plain = escape() + "[0m"
+    "Type " + bold + "\"yes\"" + plain + " to continue, or " + bold + "\"yes, always\"" + plain +
+        " to continue and never ask again. Anything else closes this terminal."
+}
+
+fn hostShellMarker() String { gio.XdgUserConfigDir() + "/singularity/leafs/host-shell-accepted" }
+
+/// The command of the host shell: fnsh, under the file guard of ush when it is installed.
+fn hostShellArguments() texts.List {
+    var shell = gio.FindProgramInPath("fnsh")
+    if shell == "" { shell = "/usr/bin/fnsh" }
+    if !sinty.IsExecutable("/usr/bin/ush") return listOf(shell)
+    var arguments = listOf("/usr/bin/ush")
+    arguments.Append("--guard")
+    arguments.Append("--")
+    arguments.Append(shell)
+    arguments
+}
+
+/// Counts the characters a text shows, without its escape sequences.
+fn hostShellVisibleLength(value String) i32 {
+    const letters = characters(value)
+    var length = 0
+    var inEscape = false
+    var index = 0
+    while index < letters.Len() {
+        const letter = letters.At(index)
+        index += 1
+        if inEscape {
+            if letter == "m" { inEscape = false }
+            continue
+        }
+        if letter == escape() {
+            inEscape = true
+            continue
+        }
+        length += 1
+    }
+    length
+}
+
+/// Breaks a text between words so that no line is wider than the terminal.
+fn hostShellFold(value String, columns i32) String {
+    const words = texts.Split(value, 32)
+    var out = ""
+    var used = 0
+    var index = 0
+    while index < words.Len() {
+        const word = words.At(index)
+        index += 1
+        const width = hostShellVisibleLength(word)
+        const wraps = used > 0 && used + 1 + width > columns
+        if used > 0 && !wraps {
+            out += " "
+            used += 1
+        }
+        if wraps {
+            out += "\r\n"
+            used = 0
+        }
+        out += word
+        used += width
+    }
+    out
+}
+
+enum hostShellAnswer {
+    Once
+    Always
+    Refused
+}
+
+fn hostShellJudge(typed String) hostShellAnswer {
+    const answer = texts.Lower(texts.TrimSpace(typed))
+    if answer == "yes" return .Once
+    if answer == "yes, always" || answer == "yes always" || answer == "yes, always remember this" return .Always
+    .Refused
+}
+
+fn hostShellWithoutLast(typed String) String {
+    const letters = characters(typed)
+    var kept = ""
+    var index = 0
+    while index < letters.Len() - 1 {
+        kept += letters.At(index)
+        index += 1
+    }
+    kept
+}
+
+/// What the person decided so far.
+enum gateOutcome {
+    Waiting
+    Accepted
+    Refused
+}
+
+struct gateState {
+    typed String
+    asking bool
+    settled bool
+}
+
+/// Asks for consent on the terminal itself before the host shell starts.
+struct hostShellGate {
+    terminal vte.TerminalView
+    state cells.Cell<gateState>
+
+    fn Clone(self) hostShellGate { hostShellGate { terminal = self.terminal.Clone() state = self.state.Clone() } }
+
+    /// Shows the warning once the terminal has its size, or after a second.
+    fn run(self) void {
+        const gate = self.Clone()
+        var tries = 0
+        discard sit.AddTimeout(0, 100, fn() bool capture($gate, var tries) {
+            tries += 1
+            if gate.terminal.Columns() == 80 && tries < 10 return true
+            gate.show()
+            false
+        })
+    }
+
+    fn show(self) void {
+        const given = i32.From(self.terminal.Columns()) else { 80 }
+        var columns = given
+        if columns <= 20 { columns = 80 }
+        self.terminal.Feed(escape() + "[1;31mHOST SHELL" + escape() + "[0m\r\n\r\n" +
+            hostShellFold(hostShellWarning(), columns) + "\r\n\r\n" +
+            hostShellFold(hostShellLimits(), columns) + "\r\n" +
+            "\r\n" + hostShellFold(hostShellQuestion(), columns) + "\r\n" +
+            "\r\n> ")
+        self.state.Edit(fn(&held gateState) void { held.asking = true })
+    }
+
+    /// Takes what was typed and says whether the person decided.
+    fn receive(self, value String) gateOutcome {
+        const open = cells.Read<gateState, bool>(self.state, fn(held gateState) bool { held.asking && !held.settled })
+        if !open return .Waiting
+        const letters = characters(value)
+        var index = 0
+        while index < letters.Len() {
+            const letter = letters.At(index)
+            index += 1
+            const code = texts.ByteAt(letter, 0)
+            if code == 13 || code == 10 return self.finish()
+            if code == 3 || code == 4 return self.settle(false)
+            if code == 127 || code == 8 {
+                self.erase()
+                continue
+            }
+            if code < 32 { continue }
+            self.state.Edit(fn(&held gateState) void capture(letter) { held.typed += letter })
+            self.terminal.Feed(letter)
+        }
+        .Waiting
+    }
+
+    fn erase(self) void {
+        const erased = cells.Change<gateState, bool>(self.state, fn(&held gateState) bool {
+            if held.typed == "" return false
+            held.typed = hostShellWithoutLast(held.typed)
+            true
+        })
+        if erased { self.terminal.Feed(texts.FromCode(8) + " " + texts.FromCode(8)) }
+    }
+
+    fn finish(self) gateOutcome {
+        self.terminal.Feed("\r\n")
+        const typed = cells.Read<gateState, String>(self.state, fn(held gateState) String { text.Copy(held.typed) })
+        match hostShellJudge(typed) {
+            Once: self.settle(true)
+            Always: {
+                rememberHostShell()
+                self.settle(true)
+            }
+            Refused: self.settle(false)
+        }
+    }
+
+    fn settle(self, yes bool) gateOutcome {
+        self.state.Edit(fn(&held gateState) void {
+            held.settled = true
+            held.asking = false
+        })
+        if !yes return .Refused
+        self.terminal.Feed("\r\n")
+        .Accepted
+    }
+}
+
+fn newHostShellGate(terminal vte.TerminalView) hostShellGate {
+    hostShellGate { terminal = terminal.Clone() state = cells.NewCell<gateState>(gateState { typed = "" asking = false settled = false }) }
+}
+
+fn hostShellGateNeeded() bool { !sinty.FileExists(hostShellMarker()) }
+
+fn rememberHostShell() void {
+    const made = sinty.MakeFolder(gio.XdgUserConfigDir() + "/singularity/leafs")
+    if !made || !sinty.WriteTextFile(hostShellMarker(), "") { sit.Warning("", "host shell: cannot remember the answer") }
+}

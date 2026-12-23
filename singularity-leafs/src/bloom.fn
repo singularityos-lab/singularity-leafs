@@ -1,0 +1,77 @@
+package main
+
+import sinty
+import sinty.collections as col
+import sinty.json as json
+import sinty.terminal as vte
+import sit
+import sit.gio as gio
+import std.json as tree
+import std.text
+import texts
+
+/// A command kept to run in a floating terminal.
+struct bloomDef implements col.Cloner<bloomDef> {
+    label String
+    command String
+
+    fn Clone(self) bloomDef { bloomDef { label = text.Copy(self.label) command = text.Copy(self.command) } }
+
+    fn saved(self) String {
+        var out = json.NewWriter(false)
+        out.BeginObject()
+        out.SetMemberName("label")
+        out.AddStringValue(self.label)
+        out.SetMemberName("command")
+        out.AddStringValue(self.command)
+        out.EndObject()
+        out.Text()
+    }
+}
+
+fn parsedObject(source String) Option<own tree.Object> {
+    const parsed = tree.Parse(source) else { return .None }
+    match parsed {
+        Object(object): .Some($object)
+        _: .None
+    }
+}
+
+fn readBloom(source String) Option<bloomDef> {
+    const found = parsedObject(source) else { return .None }
+    var object = found
+    .Some(bloomDef { label = json.TakeText(&object, "label", "") command = json.TakeText(&object, "command", "") })
+}
+
+fn bloomClosedCode() u64 { 7105 }
+
+/// Opens a floating terminal over a window and types its command.
+fn openBloom(overlay sit.Overlay, label String, command String, directory String, x i32, y i32) void {
+    const screen = newLeafTerminal(30, 8)
+    const area = screen.Widget()
+    area.AddCssClass("bloom-terminal")
+    dressTerminal(screen, terminalTheme(leafsSettings().GetString("color-scheme")), 1.0)
+    const panel = sinty.NewFloatingPanel(overlay, leafsHost().Emitter(), bloomClosedCode())
+    panel.SetTitle(label)
+    panel.SetContent(area)
+    const shown = screen.Clone()
+    const root = panel.Root
+    followTerminal(screen, fn(events vte.Events) void capture($shown, overlay, root) {
+        if !events.Exited return
+        const ended = shown.Clone()
+        discard sit.AddIdle(sit.PriorityDefault(), fn() bool capture($ended, overlay, root) {
+            if root.IsAlive() && root.GetParent().IsSome() { overlay.RemoveOverlay(root) }
+            ended.Close()
+            false
+        })
+    })
+    addTerminalMenu(screen, fn(menu sinty.ContextMenu) void { discard menu })
+    const place = if directory == "" { gio.HomeDirectory() } else { text.Copy(directory) }
+    screen.Start(sinty.NulSeparated(listOf(sinty.UserShell())), "", place) else problem {
+        sit.Warning("", "cannot start the bloom: " + problem)
+        panel.Place(x, y)
+        return
+    }
+    if command != "" { screen.Write(command + "\n") }
+    panel.Place(x, y)
+}

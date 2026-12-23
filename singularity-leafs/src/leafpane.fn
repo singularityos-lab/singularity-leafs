@@ -1,0 +1,664 @@
+package main
+
+import reals
+import sinty
+import sinty.cells as cells
+import sinty.collections as col
+import sinty.terminal as vte
+import sit
+import sit.gio as gio
+import std.format
+import std.text
+import texts
+
+fn leafTileKind() String { "LeafTile" }
+
+fn pauseButtonSize() f64 { 72.0 }
+
+fn moveLimit() i64 { 4000000 }
+
+fn moveQuiet() i64 { 150000 }
+
+fn stopSignal() i32 { 19 }
+
+fn continueSignal() i32 { 18 }
+
+fn hangupSignal() i32 { 1 }
+
+/// What a leaf remembers beside its widgets.
+struct paneState {
+    remoteHost String
+    direct bool
+    closing bool
+    paused bool
+    snapshot u32
+    zone sinty.TileZone
+    lastOutput i64
+    moving bool
+    movedLine String
+    movedPaused bool
+    movedTyped bool
+    movedColumns u32
+    deadline i64
+}
+
+/// One terminal of Leafs with its bubbles.
+struct leafPane implements col.Cloner<leafPane> {
+    id String
+    root sit.Box
+    screen vte.TerminalView
+    menuButton sit.Button
+    pauseButton sit.Button
+    pauseCover sit.DrawingArea
+    state cells.Cell<paneState>
+
+    fn Clone(self) leafPane {
+        leafPane {
+            id = text.Copy(self.id) root = self.root screen = self.screen.Clone() menuButton = self.menuButton
+            pauseButton = self.pauseButton pauseCover = self.pauseCover state = self.state.Clone()
+        }
+    }
+
+    fn same(self, other leafPane) bool { self.screen.Same(other.screen) }
+
+    fn remoteHost(self) String { cells.Read<paneState, String>(self.state, fn(held paneState) String { text.Copy(held.remoteHost) }) }
+
+    fn isPaused(self) bool { cells.Read<paneState, bool>(self.state, fn(held paneState) bool { held.paused }) }
+
+    fn isClosing(self) bool { cells.Read<paneState, bool>(self.state, fn(held paneState) bool { held.closing }) }
+
+    fn isDirect(self) bool { cells.Read<paneState, bool>(self.state, fn(held paneState) bool { held.direct }) }
+
+    fn isMoving(self) bool { cells.Read<paneState, bool>(self.state, fn(held paneState) bool { held.moving }) }
+
+    fn title(self) String {
+        const shown = texts.TrimSpace(self.screen.Title())
+        if shown == "" return tr("Terminal")
+        shown
+    }
+
+    /// The folder the shell is in, or the home folder.
+    fn directory(self) String {
+        const uri = self.screen.CurrentDirectory()
+        if uri == "" return gio.HomeDirectory()
+        const path = sinty.PathFromUri(uri)
+        if path == "" return gio.HomeDirectory()
+        path
+    }
+
+    /// The process group in front, or -1.
+    fn foreground(self) i32 {
+        const group = self.screen.ForegroundGroup() else { return -1 }
+        group
+    }
+
+    /// Tells whether the shell runs a command.
+    fn busy(self) bool {
+        const group = self.foreground()
+        const shell = self.screen.ProcessId()
+        group > 0 && shell > 0 && group != shell
+    }
+
+    fn focus(self) void { discard self.screen.GrabFocus() }
+
+    /// Stops or continues every process of the leaf.
+    fn pause(self, stop bool) void {
+        const shell = self.screen.ProcessId()
+        if stop == self.isPaused() || shell <= 0 || self.isClosing() return
+        const signal = if stop { stopSignal() } else { continueSignal() }
+        if !signalSession(shell, signal) return
+        self.state.Edit(fn(&held paneState) void capture(stop) { held.paused = stop })
+        self.screen.SetInputEnabled(!stop)
+        const area = self.screen.Widget()
+        if stop { area.AddCssClass("leafs-paused") } else { area.RemoveCssClass("leafs-paused") }
+        self.pauseCover.SetVisible(stop)
+        self.pauseButton.SetIconName(if stop { "media-playback-start-symbolic" } else { "media-playback-pause-symbolic" })
+        self.pauseButton.SetTooltipText(if stop { tr("Resume Leaf") } else { tr("Pause Leaf") })
+        if !stop { self.focus() }
+    }
+
+    fn queueSnapshot(self) void {
+        const waiting = cells.Read<paneState, bool>(self.state, fn(held paneState) bool { held.closing || held.snapshot != 0 })
+        if waiting return
+        const pane = self.Clone()
+        const source = sit.AddTimeout(0, 350, fn() bool capture($pane) {
+            pane.state.Edit(fn(&held paneState) void { held.snapshot = 0 })
+            pane.persist()
+            false
+        })
+        self.state.Edit(fn(&held paneState) void capture(source) { held.snapshot = source })
+    }
+
+    /// Keeps what the terminal shows for the next start.
+    fn persist(self) void {
+        const used = self.isDirect() || sinty.FileExists(commandPath(self.id))
+        const kept = snapshotOf(self.screen.Contents(), used) else { return }
+        if !sinty.WritePrivateFile(snapshotPath(self.id), kept) {
+            sit.Warning("", "leaf state write failed: " + snapshotPath(self.id))
+        }
+    }
+
+    /// Saves the leaf and ends its shell.
+    fn prepareClose(self) void {
+        if self.isClosing() return
+        const waiting = cells.Change<paneState, u32>(self.state, fn(&held paneState) u32 {
+            const source = held.snapshot
+            held.closing = true
+            held.snapshot = 0
+            source
+        })
+        if waiting != 0 { discard sit.RemoveSource(waiting) }
+        self.persist()
+        const shell = self.screen.ProcessId()
+        if shell > 0 {
+            discard sendSignal(shell, hangupSignal())
+            if self.isPaused() { discard signalSession(shell, continueSignal()) }
+        }
+    }
+
+    /// Ends the terminal once its leaf is no longer shown.
+    fn release(self) void { self.screen.Close() }
+
+    fn dress(self) void {
+        const chosen = if hostShellMode() { "auto" } else { leafsSettings().GetString("color-scheme") }
+        const theme = if chosen == "auto" {
+            sinty.AutoTerminalTheme(sinty.CurrentAccentHex(), hostShellMode() || sinty.ThemeAppDark())
+        } else {
+            terminalTheme(chosen)
+        }
+        dressTerminal(self.screen, theme, backgroundAlpha())
+    }
+
+    fn redraw(self) void {
+        const area = self.screen.Widget()
+        area.QueueResize()
+        area.QueueDraw()
+    }
+
+    /// Says why the leaf cannot move to another device now, or nothing.
+    fn moveProblem(self) Option<String> {
+        const host = self.remoteHost()
+        if host != "" return .Some(texts.Replace(tr("Disconnect from %s before moving Leafs"), "%s", host))
+        if self.isDirect() return .Some(tr("Close the leaf running a command before moving Leafs"))
+        if self.busy() return .Some(texts.Replace(tr("Wait for the command in %s to finish before moving Leafs"), "%s", self.title()))
+        .None
+    }
+
+    /// Tells whether nothing was done in the leaf yet.
+    fn pristine(self) bool {
+        const touched = cells.Read<paneState, bool>(self.state, fn(held paneState) bool { held.direct || held.moving || held.remoteHost != "" })
+        if touched return false
+        if texts.TrimSpace(sinty.ReadTextFile(historyPath(self.id))) != "" return false
+        absoluteRow(self.screen) == 0
+    }
+
+    fn saveMove(self) sinty.Variant {
+        var saved = sinty.NewVariantBuilder("a{sv}")
+        saved.AddEntry("cwd", sinty.VariantText(sinty.MigrationPortablePath(self.directory())))
+        saved.AddEntry("screen", sinty.VariantText(screenBefore(self.screen)))
+        saved.AddEntry("line", sinty.VariantText(screenLine(self.screen)))
+        saved.AddEntry("history", sinty.VariantText(sinty.ReadTextFile(historyPath(self.id))))
+        saved.AddEntry("command", sinty.VariantText(sinty.ReadTextFile(commandPath(self.id))))
+        saved.AddEntry("paused", sinty.VariantBool(self.isPaused()))
+        saved.End()
+    }
+
+    /// Starts waiting for the prompt of a leaf that came from another device.
+    fn arrive(self) void {
+        const columns = self.screen.Columns()
+        self.state.Edit(fn(&held paneState) void capture(columns) {
+            held.movedColumns = columns
+            held.deadline = gio.GetMonotonicTime() + moveLimit()
+        })
+    }
+
+    /// Types the rest of the moved line once the prompt shows; returns true while the leaf still waits.
+    fn settling(self) bool {
+        if !self.isMoving() return false
+        const now = gio.GetMonotonicTime()
+        const columns = self.screen.Columns()
+        self.state.Edit(fn(&held paneState) void capture(now, columns) {
+            if held.movedColumns == columns return
+            held.movedColumns = columns
+            held.lastOutput = now
+        })
+        const late = cells.Read<paneState, bool>(self.state, fn(held paneState) bool capture(now) { now >= held.deadline })
+        const quiet = cells.Read<paneState, bool>(self.state, fn(held paneState) bool capture(now) { now - held.lastOutput > moveQuiet() })
+        const typed = cells.Read<paneState, bool>(self.state, fn(held paneState) bool { held.movedTyped })
+        const line = cells.Read<paneState, String>(self.state, fn(held paneState) String { text.Copy(held.movedLine) })
+        const current = screenLine(self.screen)
+        const ready = quiet && self.screen.Widget().GetMapped() && self.screen.ProcessId() > 0 && current != ""
+        if !late && !ready return true
+        const done = late || text.Equal(current, line) || !text.StartsWith(line, current)
+        if done {
+            const stop = cells.Change<paneState, bool>(self.state, fn(&held paneState) bool {
+                held.moving = false
+                held.movedPaused
+            })
+            if stop { self.pause(true) }
+            return false
+        }
+        if !typed {
+            self.screen.Write(after(line, text.ByteLen(current)))
+            self.state.Edit(fn(&held paneState) void capture(now) {
+                held.movedTyped = true
+                held.lastOutput = now
+            })
+        }
+        true
+    }
+}
+
+fn sessionOf(process i32) i32 {
+    const stat = sinty.ReadTextFile("/proc/" + number(process) + "/stat")
+    const end = findLast(stat, ")") else { return -1 }
+    const fields = texts.Split(after(stat, end + 2), 32)
+    if fields.Len() < 4 return -1
+    processNumber(fields.At(3))
+}
+
+fn processNumber(value String) i32 {
+    const parsed = texts.ParseUnsigned(value, 10, 31) else { return -1 }
+    const small = i32.From(parsed) else { return -1 }
+    small
+}
+
+/// Sends a signal to every process of the session of a shell.
+fn signalSession(shell i32, signal i32) bool {
+    const session = sessionOf(shell)
+    if session <= 0 return sendSignal(shell, signal)
+    const names = sinty.FolderNames("/proc")
+    var any = false
+    var index = 0
+    while index < names.Len() {
+        const process = processNumber(names.At(index))
+        index += 1
+        if process <= 0 || sessionOf(process) != session { continue }
+        if sendSignal(process, signal) { any = true }
+    }
+    any
+}
+
+/// The host a command connects to with ssh or mosh, or nothing.
+fn remoteHostOf(command texts.List) String {
+    if command.Len() == 0 return ""
+    const program = command.At(0)
+    const remote = program == "ssh" || program == "mosh" || text.EndsWith(program, "/ssh") || text.EndsWith(program, "/mosh")
+    if !remote return ""
+    var index = command.Len() - 1
+    while index >= 1 {
+        const argument = command.At(index)
+        index -= 1
+        if argument == "" || text.StartsWith(argument, "-") { continue }
+        const at = findFirst(argument, "@") else { return text.Copy(argument) }
+        return after(argument, at + 1)
+    }
+    ""
+}
+
+fn restoreMovedFiles(id String, moved sinty.Variant) void {
+    match moved.Lookup("history") {
+        Some(history): { discard sinty.WritePrivateFile(historyPath(id), history.Text()) }
+        None: {}
+    }
+    const command = moved.LookupText("command", "")
+    if command != "" { discard sinty.WritePrivateFile(commandPath(id), command) }
+}
+
+/// Makes a leaf and starts its shell, or the command given.
+fn newLeafPane(directory String, id String, command texts.List, moved Option<sinty.Variant>) leafPane {
+    const paneId = if id == "" { gio.UuidStringRandom() } else { text.Copy(id) }
+    if !sinty.MakePrivateFolder(stateDirectory()) { sit.Warning("", "leaf state directory: " + stateDirectory()) }
+    const root = sit.NewBox(.Vertical, 0)
+    root.SetHexpand(true)
+    root.SetVexpand(true)
+    const state = cells.NewCell<paneState>(paneState {
+        remoteHost = remoteHostOf(command) direct = command.Len() > 0 closing = false paused = false snapshot = 0 zone = .Center
+        lastOutput = 0 moving = false movedLine = "" movedPaused = false movedTyped = false movedColumns = 0 deadline = 0
+    })
+    const screen = newLeafTerminal(6, 6)
+    const pane = leafPane {
+        id = paneId root = root screen = screen menuButton = sinty.NewBubbleButton("open-menu-symbolic", tr("App Menu"))
+        pauseButton = sinty.NewBubbleButton("media-playback-pause-symbolic", tr("Pause Leaf")) pauseCover = sit.NewDrawingArea() state = state
+    }
+    pane.dress()
+    match moved {
+        Some(brought): {
+            restoreMovedFiles(pane.id, brought)
+            const before = brought.LookupText("screen", "")
+            if before != "" { pane.screen.Feed(before) }
+            const line = brought.LookupText("line", "")
+            const paused = brought.LookupBool("paused", false)
+            pane.state.Edit(fn(&held paneState) void capture(line, paused) {
+                held.moving = true
+                held.movedLine = text.Copy(line)
+                held.movedPaused = paused
+            })
+        }
+        None: {
+            const context = previousContext(pane.id)
+            if context != "" { pane.screen.Feed(context) }
+        }
+    }
+    buildLeafPane(pane)
+    startLeaf(pane, if directory == "" { gio.HomeDirectory() } else { text.Copy(directory) }, command)
+    pane
+}
+
+/// Starts the program of a leaf, after the warning when it is the host shell.
+fn startLeaf(pane leafPane, directory String, command texts.List) void {
+    const environment = sinty.NulSeparated(shellEnvironment(pane.id))
+    var arguments = copyTexts(command)
+    if command.Len() == 0 {
+        arguments = if hostShellMode() { hostShellArguments() } else { shellArguments(pane.id, sinty.UserShell()) }
+    }
+    const line = sinty.NulSeparated(arguments)
+    const gated = command.Len() == 0 && hostShellMode() && hostShellGateNeeded()
+    const shown = pane.Clone()
+    if !gated {
+        followTerminal(pane.screen, fn(events vte.Events) void capture($shown) { leafEvents(shown, events) })
+        runLeaf(pane, line, environment, directory)
+        return
+    }
+    const gate = newHostShellGate(pane.screen)
+    const place = text.Copy(directory)
+    const running = gate.Clone()
+    followTerminal(pane.screen, fn(events vte.Events) void capture($shown, $running, $line, $environment, $place) {
+        if shown.screen.ProcessId() <= 0 {
+            match running.receive(shown.screen.TakeInput()) {
+                Accepted: runLeaf(shown, line, environment, place)
+                Refused: {
+                    if !shown.isClosing() { closeLeafLater(shown) }
+                }
+                Waiting: {}
+            }
+        }
+        leafEvents(shown, events)
+    })
+    gate.run()
+}
+
+fn runLeaf(pane leafPane, arguments String, environment String, directory String) void {
+    pane.screen.Start(arguments, environment, directory) else problem { sit.Warning("", "cannot start the terminal: " + problem) }
+}
+
+fn leafEvents(pane leafPane, events vte.Events) void {
+    if events.Exited {
+        if !pane.isClosing() { closeLeafLater(pane) }
+        return
+    }
+    if events.TitleChanged { leafTitleChanged(pane) }
+    if events.ContentsChanged {
+        pane.state.Edit(fn(&held paneState) void { held.lastOutput = gio.GetMonotonicTime() })
+        pane.queueSnapshot()
+    }
+    if events.DirectoryChanged { queueSaveSession() }
+    if events.SelectionChanged { updateEditActions() }
+}
+
+/// Closes a leaf once its terminal is done with the event being handled.
+fn closeLeafLater(pane leafPane) void {
+    const gone = pane.Clone()
+    discard sit.AddIdle(sit.PriorityDefault(), fn() bool capture($gone) {
+        if !gone.isClosing() { closeLeaf(gone) }
+        false
+    })
+}
+
+fn addPaneBubble(controls sinty.HoverControls, icon String, tooltip String) sit.Button {
+    const button = sinty.NewBubbleButton(icon, tooltip)
+    controls.Add(button)
+    button
+}
+
+fn buildLeafPane(pane leafPane) void {
+    const controls = sinty.NewHoverControls()
+    controls.Root.AddCssClass("singularity-hover-on-content")
+    controls.Root.SetHexpand(true)
+    controls.Root.SetVexpand(true)
+    controls.SetContent(pane.screen.Widget())
+    const grip = gripButton("list-drag-handle-symbolic", tr("Drag Window"))
+    sinty.AttachWindowDrag(grip)
+    controls.Add(grip)
+    const mover = gripButton("leaf-tile-drag-symbolic", tr("Move Tile"))
+    mover.AddCssClass("leaf-tile-drag-handle")
+    discard sinty.AttachDragSource(mover, leafTileKind(), pane.id, "dragging")
+    controls.Add(mover)
+    const adder = addPaneBubble(controls, "list-add-symbolic", tr("New leaf / tab"))
+    const added = pane.Clone()
+    discard adder.OnClicked(fn() void capture(adder, $added) { showAddMenu(adder, added) })
+    const remote = addPaneBubble(controls, "network-server-symbolic", tr("SSH Sessions"))
+    discard remote.OnClicked(fn() void capture(remote) { showSshPopover(remote) })
+    const blooms = addPaneBubble(controls, "window-restore-symbolic", tr("Blooms"))
+    discard blooms.OnClicked(fn() void capture(blooms) { showBloomPopover(blooms) })
+    const menu = pane.menuButton
+    menu.SetVisible(menuInWindow())
+    controls.Add(menu)
+    discard menu.OnClicked(fn() void capture(menu) { showAppMenu(menu) })
+    controls.Add(pane.pauseButton)
+    const stopped = pane.Clone()
+    discard pane.pauseButton.OnClicked(fn() void capture($stopped) { stopped.pause(!stopped.isPaused()) })
+    const settings = addPaneBubble(controls, "emblem-system-symbolic", tr("Settings"))
+    discard settings.OnClicked(fn() void { showSettings() })
+    const closer = addPaneBubble(controls, "window-close-symbolic", tr("Close"))
+    const closed = pane.Clone()
+    discard closer.OnClicked(fn() void capture(closer, $closed) { showCloseMenu(closer, closed) })
+    const cover = sit.NewOverlay()
+    cover.SetHexpand(true)
+    cover.SetVexpand(true)
+    cover.SetChild(controls.Root)
+    addDropCover(pane, cover)
+    addPauseCover(pane, cover)
+    pane.root.Append(cover)
+    addContextMenu(pane)
+    const focus = sit.NewEventControllerFocus()
+    discard focus.OnEnter(fn() void { updateEditActions() })
+    discard focus.OnLeave(fn() void { updateEditActions() })
+    pane.screen.Widget().AddController(focus)
+}
+
+fn gripButton(icon String, tooltip String) sit.Button {
+    const button = sit.NewButton()
+    button.AddCssClass("flat")
+    button.SetSizeRequest(28, 28)
+    button.SetTooltipText(tooltip)
+    const image = sit.NewImageFromIconName(icon)
+    image.SetPixelSize(14)
+    button.SetChild(image)
+    button
+}
+
+fn showAddMenu(button sit.Button, pane leafPane) void {
+    const menu = sinty.NewContextMenu(button)
+    menu.PointAt(0, 0)
+    const leaf = pane.Clone()
+    menu.AddItem(tr("New Leaf"), "list-add-symbolic", fn() void capture($leaf) { discard insertLeafAfter(.Some(leaf.Clone()), "", texts.NewList()) })
+    const tab = pane.Clone()
+    menu.AddItem(tr("New Tab"), "tab-new-symbolic", fn() void capture($tab) { discard insertTabAfter(.Some(tab.Clone()), "", texts.NewList()) })
+    menu.AddItem(tr("New Flower"), "window-new-symbolic", fn() void { openFlower("") })
+    menu.AddSeparator()
+    const moved = pane.Clone()
+    menu.AddItem(tr("Detach Leaf to Flower"), "window-restore-symbolic", fn() void capture($moved) { detachLeaf(moved) })
+    menu.Popup()
+}
+
+fn showCloseMenu(button sit.Button, pane leafPane) void {
+    const menu = sinty.NewContextMenu(button)
+    menu.PointAt(0, 0)
+    const gone = pane.Clone()
+    menu.AddItem(tr("Close Leaf"), "window-close-symbolic", fn() void capture($gone) { closeLeafLater(gone) })
+    menu.AddSeparator()
+    menu.AddItem(tr("Close All Leafs"), "application-exit-symbolic", fn() void { closeAllLeafs() })
+    menu.Popup()
+}
+
+fn wholePixels(value f64) i32 {
+    const whole = i32.From(reals.Whole(value)) else { return 0 }
+    whole
+}
+
+/// Opens the menu of a terminal on a secondary click; the leaf adds its own entries.
+fn addTerminalMenu(screen vte.TerminalView, $more fn(sinty.ContextMenu) void) void {
+    const click = sit.NewGestureClick()
+    click.SetButton(3)
+    const shown = screen.Clone()
+    discard click.OnPressed(fn(count i32, x f64, y f64) void capture($shown, $more) {
+        discard count
+        const menu = sinty.NewContextMenu(shown.Widget())
+        menu.PointAt(wholePixels(x), wholePixels(y))
+        if shown.HasSelection() {
+            const copied = shown.Clone()
+            menu.AddItem(tr("Copy"), "edit-copy-symbolic", fn() void capture($copied) { copied.Copy() })
+        }
+        const pasted = shown.Clone()
+        menu.AddItem(tr("Paste"), "edit-paste-symbolic", fn() void capture($pasted) { smartPaste(pasted) })
+        menu.AddSeparator()
+        const cleared = shown.Clone()
+        menu.AddItem(tr("Clear"), "edit-clear-symbolic", fn() void capture($cleared) { clearTerminal(cleared) })
+        more(menu)
+        menu.Popup()
+    })
+    screen.Widget().AddController(click)
+}
+
+fn addContextMenu(pane leafPane) void {
+    const held = pane.Clone()
+    addTerminalMenu(pane.screen, fn(menu sinty.ContextMenu) void capture($held) {
+        menu.AddSeparator()
+        const stop = !held.isPaused()
+        const leaf = held.Clone()
+        menu.AddItem(
+            if stop { tr("Pause Leaf") } else { tr("Resume Leaf") },
+            if stop { "media-playback-pause-symbolic" } else { "media-playback-start-symbolic" },
+            fn() void capture($leaf, stop) { leaf.pause(stop) })
+        menu.AddItem(tr("Pause All Leafs"), "media-playback-pause-symbolic", fn() void { pauseAll(true) })
+        menu.AddItem(tr("Resume All Leafs"), "media-playback-start-symbolic", fn() void { pauseAll(false) })
+    })
+}
+
+fn zoneIn(pane leafPane, x f64, y f64) sinty.TileZone {
+    sinty.TileZoneAt(x, y, f64.From(pane.root.GetWidth()), f64.From(pane.root.GetHeight()))
+}
+
+/// Shows where a dragged leaf would land and takes it there.
+fn addDropCover(pane leafPane, cover sit.Overlay) void {
+    const drawn = pane.state.Clone()
+    const area = sinty.NewDrawingArea(fn(canvas sit.Canvas, width i32, height i32) void capture($drawn) {
+        const zone = cells.Read<paneState, sinty.TileZone>(drawn, fn(held paneState) sinty.TileZone { held.zone })
+        drawDropZone(canvas, zone, f64.From(width), f64.From(height))
+    })
+    area.SetHexpand(true)
+    area.SetVexpand(true)
+    area.SetCanTarget(false)
+    area.SetVisible(false)
+    cover.AddOverlay(area)
+    const over = pane.Clone()
+    const target = pane.Clone()
+    discard sinty.AttachDropTarget(pane.root, leafTileKind(),
+        fn(x f64, y f64) void capture($over, area) {
+            const zone = zoneIn(over, x, y)
+            over.state.Edit(fn(&held paneState) void capture(zone) { held.zone = zone })
+            area.SetVisible(true)
+            area.QueueDraw()
+        },
+        fn() void capture(area) { area.SetVisible(false) },
+        fn(source String, x f64, y f64) bool capture($target, area) {
+            area.SetVisible(false)
+            if text.Equal(source, target.id) return false
+            dropTileLater(source, target, zoneIn(target, x, y))
+            true
+        })
+}
+
+/// Moves a dropped leaf once the drag is over, since its widgets change parent.
+fn dropTileLater(source String, target leafPane, zone sinty.TileZone) void {
+    const id = text.Copy(source)
+    const place = target.Clone()
+    discard sit.AddIdle(sit.PriorityDefault(), fn() bool capture($id, $place, zone) {
+        dropTile(id, place, zone)
+        false
+    })
+}
+
+fn colorChannel(value u32, shift u32) f64 { f64.From((value >> shift) & 255) / 255.0 }
+
+fn drawDropZone(canvas sit.Canvas, zone sinty.TileZone, width f64, height f64) void {
+    var x = 0.0
+    var y = 0.0
+    var w = width
+    var h = height
+    match zone {
+        Left: { w = width / 2.0 }
+        Right: {
+            x = width / 2.0
+            w = width / 2.0
+        }
+        Top: { h = height / 2.0 }
+        Bottom: {
+            y = height / 2.0
+            h = height / 2.0
+        }
+        Center: {
+            x = width * 0.2
+            y = height * 0.2
+            w = width * 0.6
+            h = height * 0.6
+        }
+    }
+    const accent = sinty.ColorValue(sinty.CurrentAccentHex())
+    const red = colorChannel(accent, 16)
+    const green = colorChannel(accent, 8)
+    const blue = colorChannel(accent, 0)
+    canvas.Rectangle(x + 3.0, y + 3.0, reals.Larger(0.0, w - 6.0), reals.Larger(0.0, h - 6.0))
+    canvas.SetSourceRgba(red, green, blue, 0.24)
+    canvas.FillPreserve()
+    canvas.SetSourceRgba(red, green, blue, 0.9)
+    canvas.SetLineWidth(2.0)
+    canvas.Stroke()
+}
+
+fn addPauseCover(pane leafPane, cover sit.Overlay) void {
+    const area = pane.pauseCover
+    area.SetHexpand(true)
+    area.SetVexpand(true)
+    area.SetVisible(false)
+    area.SetDrawFunc(fn(shown sit.DrawingArea, canvas sit.Canvas, width i32, height i32) void {
+        discard shown
+        drawPauseButton(canvas, f64.From(width), f64.From(height))
+    })
+    area.SetCursorFromName("pointer")
+    const click = sit.NewGestureClick()
+    const held = pane.Clone()
+    discard click.OnReleased(fn(count i32, x f64, y f64) void capture($held, area) {
+        discard count
+        const dx = x - f64.From(area.GetWidth()) / 2.0
+        const dy = y - f64.From(area.GetHeight()) / 2.0
+        const radius = pauseButtonSize() / 2.0
+        if dx * dx + dy * dy <= radius * radius { held.pause(false) }
+    })
+    area.AddController(click)
+    cover.AddOverlay(area)
+}
+
+fn drawPauseButton(canvas sit.Canvas, width f64, height f64) void {
+    const r = pauseButtonSize() / 2.0
+    canvas.Translate(width / 2.0 - r, height / 2.0 - r)
+    canvas.Arc(r, r, r - 1.0, 0.0, 6.283185307179586)
+    canvas.SetSourceRgba(0.08, 0.08, 0.08, 0.72)
+    canvas.FillPreserve()
+    canvas.SetLineWidth(1.5)
+    canvas.SetSourceRgba(1.0, 1.0, 1.0, 0.35)
+    canvas.Stroke()
+    const h = pauseButtonSize() * 0.36
+    const w = h * 0.9
+    const x = r - w * 0.38
+    canvas.MoveTo(x, r - h / 2.0)
+    canvas.LineTo(x + w, r)
+    canvas.LineTo(x, r + h / 2.0)
+    canvas.ClosePath()
+    canvas.SetLineJoin(.Round)
+    canvas.SetLineWidth(4.0)
+    canvas.SetSourceRgba(1.0, 1.0, 1.0, 0.95)
+    canvas.StrokePreserve()
+    canvas.Fill()
+}

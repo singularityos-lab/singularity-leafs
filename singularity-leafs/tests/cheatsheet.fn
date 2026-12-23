@@ -1,0 +1,85 @@
+package main
+
+import sinty
+import sinty.collections as col
+import sit.gio as gio
+import std.text
+import texts
+
+test "pages in the format of tldr" {
+    const source = "# tar\n\n> Archiving utility.\n> More information: <https://example.com>.\n\n- Extract an archive:\n\n`tar xf {{source.tar}}`\n\n- List:\n\n`tar tf {{a.tar}}`\n\n# empty\n\n> Nothing here.\n"
+    const pages = parseCheatsheet(source, "tldr")
+    verify(pages.Len() == 1, "pages without examples are left out")
+    const page = col.At(pages, 0)
+    verify(page.name == "tar", "name")
+    verify(page.summary == "Archiving utility.", "summary")
+    verify(page.examples.Len() == 2, "examples")
+    const first = col.At(page.examples, 0)
+    verify(first.description == "Extract an archive", "description")
+    verify(first.command == "tar xf {{source.tar}}", "command")
+    verify(first.plain() == "tar xf source.tar", "plain command")
+}
+
+test "placeholders in italics" {
+    verify(placeholderMarkup("ls {{a<b}} && x") == "ls <i>a&lt;b</i> &amp;&amp; x", "escaped markup")
+    verify(placeholderMarkup("plain") == "plain", "no placeholder")
+    verify(placeholderMarkup("open {{x") == "open x", "unfinished placeholder")
+    verify(stripPlaceholders("cp {{a}} {{b}}") == "cp a b", "plain text")
+}
+
+test "words searched in the cheatsheet" {
+    const terms = cheatTerms("  Tar  EXTRACT ")
+    verify(terms.Len() == 2 && terms.At(0) == "tar" && terms.At(1) == "extract", "terms")
+    verify(cheatMatches(terms, "tar", "", "Extract an archive", "tar xf {{f}}"), "both words")
+    verify(!cheatMatches(terms, "zip", "", "Extract an archive", "unzip {{f}}"), "one word only")
+    verify(cheatMatches(texts.NewList(), "x", "", "", ""), "no words")
+    verify(cheatRank(listOf("tar"), "tar") == 0, "the same name")
+    verify(cheatRank(listOf("ta"), "tar") == 1, "the start of the name")
+    verify(cheatRank(listOf("archive"), "tar") == 2, "another name")
+}
+
+test "pages of the same command" {
+    var sheet = newCheatsheet()
+    sheet.addPages(parseCheatsheet("# ls\n\n- a:\n\n`ls`\n", ownSource()))
+    sheet.addPages(parseCheatsheet("# ls\n\n- b:\n\n`ls -l`\n", ownSource()))
+    verify(sheet.pages.Len() == 1 && col.At(sheet.pages, 0).examples.Len() == 2, "joined")
+    verify(!sheet.hasTldr, "no tldr yet")
+    sheet.addPages(parseCheatsheet("# ls\n\n- c:\n\n`ls -a`\n", tldrSource()))
+    const page = col.At(sheet.pages, 0)
+    verify(sheet.pages.Len() == 1 && page.source == tldrSource(), "replaced")
+    verify(page.examples.Len() == 1, "only the new examples")
+    verify(sheet.hasTldr, "tldr is known")
+}
+
+test "a folder of pages" {
+    const folder = gio.GetTmpDir() + "/leafs-cheat-" + gio.UuidStringRandom() + "/tldr/pages/common"
+    verify(sinty.MakeFolder(folder), "folder")
+    verify(sinty.WriteTextFile(folder + "/jq.md", "# jq\n\n> JSON processor.\n\n- Pretty print:\n\n`jq . {{file.json}}`\n"), "page")
+    verify(sinty.WriteTextFile(folder + "/notes.txt", "# nope\n\n- x:\n\n`x`\n"), "other file")
+    var sheet = newCheatsheet()
+    sheet.loadFolder(folder)
+    verify(sheet.pages.Len() == 1 && col.At(sheet.pages, 0).name == "jq" && sheet.hasTldr, "one page")
+    discard sinty.RemoveFile(folder + "/jq.md")
+    discard sinty.RemoveFile(folder + "/notes.txt")
+}
+
+test "the pages that come with the program" {
+    const pages = parseCheatsheet(embedded(0), ownSource())
+    verify(pages.Len() >= 60, "pages")
+    var names = texts.NewList()
+    var examples = 0
+    pages.Each(fn(index i32, page cheatPage) void capture(&names, &examples) {
+        discard index
+        verify(!names.Contains(page.name), "a name used twice: " + page.name)
+        names.Append(text.Copy(page.name))
+        verify(page.summary != "", "no summary: " + page.name)
+        page.examples.Each(fn(at i32, example cheatExample) void capture(page, &examples) {
+            discard at
+            verify(example.description != "", "no description: " + page.name)
+            verify(!text.Contains(example.plain(), "{{") && !text.Contains(example.plain(), "}}"), "placeholder left: " + page.name)
+            examples += 1
+        })
+    })
+    verify(examples >= 150, "examples")
+    verify(names.Contains("tar") && names.Contains("grep") && names.Contains("ssh"), "known commands")
+}

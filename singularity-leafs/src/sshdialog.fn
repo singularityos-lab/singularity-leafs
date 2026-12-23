@@ -1,0 +1,50 @@
+package main
+
+import reals
+import sinty
+import sinty.collections as col
+import sit.gio as gio
+import std.text
+import texts
+
+/// Asks for the details of a connection; without an id it makes a new one.
+fn showSshDialog(id String) void {
+    const parent = mainLeafsWindow() else { return }
+    var start = sshSession {
+        id = "" name = "" host = "" port = 22 user = "" password = "" keyPath = "" description = "" favorite = false plain = false
+    }
+    match sshSessionById(id) {
+        Some(found): { start = found.Clone() }
+        None: {}
+    }
+    const edited = start.id != ""
+    const dialog = sinty.NewAppDialog(parent.window.Window, if edited { tr("Edit SSH Session") } else { tr("New SSH Session") }, 420, true)
+    const group = dialogGroup()
+    const name = sinty.NewEntryRow(tr("Name"), start.name)
+    group.AddRow(name.Row)
+    const host = sinty.NewEntryRow(tr("Host / IP"), start.host)
+    group.AddRow(host.Row)
+    const port = sinty.NewSpinRow(tr("Port"), tr("Default is 22"), 1.0, 65535.0, 1.0, f64.From(start.port))
+    group.AddRow(port.Row)
+    const user = sinty.NewEntryRow(tr("Username"), start.user)
+    group.AddRow(user.Row)
+    const password = sinty.NewPasswordRow(tr("Password"), start.password)
+    group.AddRow(password.Row)
+    const key = sinty.NewEntryRow(tr("SSH Key Path"), start.keyPath)
+    group.AddRow(key.Row)
+    dialog.Content.Append(group.Root)
+    const kept = text.Copy(start.id)
+    addDialogButtons(dialog, fn() void capture(dialog, name, host, port, user, password, key, $kept) {
+        const named = texts.TrimSpace(name.Text())
+        const address = texts.TrimSpace(host.Text())
+        const person = texts.TrimSpace(user.Text())
+        if named == "" || address == "" || person == "" return
+        saveSshSession(sshSession {
+            id = if kept == "" { gio.UuidStringRandom() } else { text.Copy(kept) }
+            name = named host = address port = reals.Whole(port.Spin.GetValue()) user = person password = password.Text()
+            keyPath = texts.TrimSpace(key.Text()) description = "" favorite = false plain = false
+        })
+        dialog.CloseDialog()
+    })
+    dialog.OpenDialog()
+}

@@ -1,0 +1,118 @@
+package main
+
+import sinty.collections as col
+import sinty.json as json
+import sinty.keychain as keychain
+import sit.gio as gio
+import std.format
+import std.text
+import texts
+
+/// A saved connection. Its password is kept in the keyring; plain tells that the settings still hold it.
+struct sshSession implements col.Cloner<sshSession> {
+    id String
+    name String
+    host String
+    port i64
+    user String
+    password String
+    keyPath String
+    description String
+    favorite bool
+    plain bool
+
+    fn Clone(self) sshSession {
+        sshSession {
+            id = text.Copy(self.id) name = text.Copy(self.name) host = text.Copy(self.host) port = self.port user = text.Copy(self.user)
+            password = text.Copy(self.password) keyPath = text.Copy(self.keyPath) description = text.Copy(self.description)
+            favorite = self.favorite plain = self.plain
+        }
+    }
+
+    fn shownName(self) String { if self.name != "" { text.Copy(self.name) } else { text.Copy(self.host) } }
+
+    fn address(self) String { self.user + "@" + self.host }
+
+    fn saved(self) String {
+        var out = json.NewWriter(false)
+        out.BeginObject()
+        out.SetMemberName("id")
+        out.AddStringValue(self.id)
+        out.SetMemberName("name")
+        out.AddStringValue(self.name)
+        out.SetMemberName("host")
+        out.AddStringValue(self.host)
+        out.SetMemberName("port")
+        out.AddIntValue(self.port)
+        out.SetMemberName("user")
+        out.AddStringValue(self.user)
+        out.SetMemberName("password")
+        out.AddStringValue(if self.plain { text.Copy(self.password) } else { "" })
+        out.SetMemberName("key_path")
+        out.AddStringValue(self.keyPath)
+        out.SetMemberName("description")
+        out.AddStringValue(self.description)
+        out.SetMemberName("favorite")
+        out.AddBooleanValue(self.favorite)
+        out.EndObject()
+        out.Text()
+    }
+
+    /// The command that connects.
+    fn command(self) texts.List {
+        var line = texts.NewList()
+        if self.password != "" {
+            line.Append("sshpass")
+            line.Append("-p")
+            line.Append(text.Copy(self.password))
+        }
+        line.Append("ssh")
+        if self.keyPath != "" {
+            line.Append("-i")
+            line.Append(text.Copy(self.keyPath))
+        }
+        line.Append("-p")
+        line.Append(format.I64(self.port))
+        line.Append(self.address())
+        line
+    }
+}
+
+fn readSshSession(source String) Option<sshSession> {
+    const found = parsedObject(source) else { return .None }
+    var object = found
+    const id = json.TakeText(&object, "id", "")
+    const password = json.TakeText(&object, "password", "")
+    const plain = password != ""
+    .Some(sshSession {
+        id = if id == "" { gio.UuidStringRandom() } else { id }
+        name = json.TakeText(&object, "name", "") host = json.TakeText(&object, "host", "") port = json.TakeInt(&object, "port", 22)
+        user = json.TakeText(&object, "user", "") password = password keyPath = json.TakeText(&object, "key_path", "")
+        description = json.TakeText(&object, "description", "") favorite = json.TakeBool(&object, "favorite", false) plain = plain
+    })
+}
+
+fn sshSecretKey(id String) keychain.SecretKey { keychain.NewSecretKey("dev.sinty.leafs.Ssh", "session", id) }
+
+fn sshSecretLabel(session sshSession) String { "SSH password for " + session.address() }
+
+/// Keeps the password of a session in the keyring; done tells whether the keyring took it.
+fn keepSshPassword(session sshSession, $done fn(bool) void) void {
+    if session.password == "" {
+        forgetSshPassword(session.id)
+        done(true)
+        return
+    }
+    keychain.StoreSecret(sshSecretKey(session.id), sshSecretLabel(session), session.password, $done)
+}
+
+fn forgetSshPassword(id String) void { keychain.ClearSecret(sshSecretKey(id), fn(cleared bool) void { discard cleared }) }
+
+fn readSshPassword(id String, $found fn(String) void) void {
+    keychain.LookupSecret(sshSecretKey(id), fn(secret Option<String>) void capture($found) {
+        match secret {
+            Some(value): found(value)
+            None: {}
+        }
+    })
+}

@@ -1,8 +1,11 @@
 # List of source files containing translatable strings.
-legacy/src/app.vala
-legacy/src/leaf_cell.vala
-legacy/src/leaf_pane.vala
-legacy/src/main.vala
-legacy/src/ssh_dialog.vala
-legacy/src/ssh_session.vala
-legacy/src/window.vala
+singularity-leafs/src/app.fn
+singularity-leafs/src/bloomdialog.fn
+singularity-leafs/src/cheatsheetpanel.fn
+singularity-leafs/src/leafpane.fn
+singularity-leafs/src/main.fn
+singularity-leafs/src/popovers.fn
+singularity-leafs/src/searchprovider.fn
+singularity-leafs/src/session.fn
+singularity-leafs/src/sshdialog.fn
+singularity-leafs/src/window.fn

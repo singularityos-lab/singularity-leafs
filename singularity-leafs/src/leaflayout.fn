@@ -1,0 +1,108 @@
+package main
+
+import reals
+import sinty
+import sinty.json as json
+import std.json as tree
+import texts
+
+/// Tells whether the first split of a window of this size puts tiles side by side.
+fn firstSplitHorizontal(width i32, height i32) bool { height <= width }
+
+fn rebalanced(cells texts.List, width i32, height i32) Option<sinty.TileTree> {
+    if cells.Len() == 0 return .None
+    .Some(sinty.BalancedTileTree(cells, firstSplitHorizontal(width, height)))
+}
+
+fn copyTree(source sinty.TileTree) sinty.TileTree {
+    const copied = sinty.TileTreeFromNodes(source.Nodes()) else { return sinty.NewTileTree() }
+    copied
+}
+
+/// Puts a new cell beside another one; without that one the cells are balanced again.
+fn placeCell(layout Option<sinty.TileTree>, cells texts.List, target String, inserted String, zone sinty.TileZone) sinty.TileTree {
+    var grown = match layout {
+        Some(found): copyTree(found)
+        None: sinty.NewTileTree()
+    }
+    if grown.IsEmpty() {
+        grown.Add(inserted)
+        return grown
+    }
+    if grown.Contains(target) && grown.Split(target, inserted, zone) return grown
+    sinty.BalancedTileTree(cells, sinty.TileZoneHorizontal(zone))
+}
+
+/// The share of the first part of a split: every cell gets the same room.
+fn positionRatio(layout sinty.TileTree, node i32) f64 {
+    const total = layout.Count(node)
+    if total <= 0 || layout.IsTile(node) return 0.5
+    f64.From(layout.Count(layout.First(node))) / f64.From(total)
+}
+
+fn writeLayout(&out json.Writer, layout sinty.TileTree, node i32, cells texts.List) void {
+    out.BeginObject()
+    if layout.IsTile(node) {
+        out.SetMemberName("cell")
+        out.AddIntValue(i64.From(cells.Find(layout.Tile(node))))
+        out.EndObject()
+        return
+    }
+    out.SetMemberName("orientation")
+    out.AddStringValue(if layout.Horizontal(node) { "horizontal" } else { "vertical" })
+    out.SetMemberName("start")
+    writeLayout(&out, layout, layout.First(node), cells)
+    out.SetMemberName("end")
+    writeLayout(&out, layout, layout.Second(node), cells)
+    out.EndObject()
+}
+
+/// Reads a saved layout, or nothing when it does not name every cell once.
+fn readLayout($saved Option<own tree.Object>, cells texts.List) Option<sinty.TileTree> {
+    const found = saved else { return .None }
+    var root = found
+    var nodes = texts.NewList()
+    if !readLayoutNode(&root, cells, &nodes) return .None
+    const restored = sinty.TileTreeFromNodes(nodes) else { return .None }
+    var made = restored
+    const tiles = made.Tiles()
+    if tiles.Len() != cells.Len() return .None
+    var index = 0
+    while index < cells.Len() {
+        if !tiles.Contains(cells.At(index)) return .None
+        index += 1
+    }
+    index = 0
+    while index < nodes.Len() {
+        if !made.IsTile(index) { made.SetRatio(index, positionRatio(made, index)) }
+        index += 1
+    }
+    .Some(made)
+}
+
+fn readLayoutNode(&saved tree.Object, cells texts.List, &nodes texts.List) bool {
+    match saved.Take("cell") {
+        Some(value): {
+            const at = i32.From(json.IntOf(value)) else { return false }
+            if at < 0 || at >= cells.Len() return false
+            nodes.Append("t " + cells.At(at))
+            return true
+        }
+        None: {}
+    }
+    const orientation = json.TakeText(&saved, "orientation", "")
+    if orientation != "horizontal" && orientation != "vertical" return false
+    const start = json.TakeObject(&saved, "start") else { return false }
+    const end = json.TakeObject(&saved, "end") else { return false }
+    var first = start
+    var second = end
+    nodes.Append(if orientation == "horizontal" { "h 0.5" } else { "v 0.5" })
+    if !readLayoutNode(&first, cells, &nodes) return false
+    readLayoutNode(&second, cells, &nodes)
+}
+
+/// The place of the divider of a split of this size.
+fn dividerPlace(size i32, ratio f64) i32 {
+    const place = i32.From(reals.Whole(reals.Rounded(f64.From(size) * ratio))) else { return 0 }
+    place
+}

@@ -1,0 +1,323 @@
+package main
+
+import sinty
+import sinty.collections as col
+import sinty.json as json
+import sit
+import sit.gio as gio
+import std.json as tree
+import std.text
+import texts
+
+fn queueSaveSession() void {
+    const waiting = leafs.With(fn(held leafsState) bool { held.restoring || held.saveSource != 0 })
+    if waiting return
+    const source = sit.AddTimeout(0, 250, fn() bool {
+        leafs.Edit(fn(&held leafsState) void { held.saveSource = 0 })
+        saveSession()
+        false
+    })
+    leafs.Edit(fn(&held leafsState) void capture(source) { held.saveSource = source })
+}
+
+/// Keeps the open windows, their tiles and folders for the next start.
+fn saveSession() void {
+    if hostShellMode() || leafs.With(fn(held leafsState) bool { held.closing || !held.ready }) return
+    updateEditActions()
+    const main = mainLeafsWindow() else { return }
+    allLeaves().Each(fn(index i32, pane leafPane) void {
+        discard index
+        pane.persist()
+    })
+    var out = json.NewWriter(false)
+    out.BeginObject()
+    out.SetMemberName("version")
+    out.AddIntValue(3)
+    out.SetMemberName("windows")
+    out.BeginArray()
+    writeWindow(&out, main, true)
+    flowerWindows().Each(fn(index i32, flower leafsWindow) void capture(&out) {
+        discard index
+        writeWindow(&out, flower, false)
+    })
+    out.EndArray()
+    out.EndObject()
+    discard leafsSettings().SetString("session", out.Text())
+    gio.SettingsSync()
+}
+
+fn writeWindow(&out json.Writer, window leafsWindow, main bool) void {
+    out.BeginObject()
+    out.SetMemberName("main")
+    out.AddBooleanValue(main)
+    out.SetMemberName("cells")
+    out.BeginArray()
+    const tiles = window.tiles()
+    tiles.Each(fn(index i32, tile leafCell) void capture(&out) {
+        discard index
+        out.BeginObject()
+        out.SetMemberName("active")
+        out.AddIntValue(i64.From(tile.tabs.Notebook.GetCurrentPage()))
+        out.SetMemberName("leaves")
+        out.BeginArray()
+        tile.leaves().Each(fn(at i32, pane leafPane) void capture(&out) {
+            discard at
+            out.BeginObject()
+            out.SetMemberName("id")
+            out.AddStringValue(pane.id)
+            out.SetMemberName("cwd")
+            out.AddStringValue(pane.directory())
+            out.EndObject()
+        })
+        out.EndArray()
+        out.EndObject()
+    })
+    out.EndArray()
+    match window.layout() {
+        Some(layout): {
+            out.SetMemberName("layout")
+            writeLayout(&out, layout, 0, cellIds(tiles))
+        }
+        None: {}
+    }
+    out.EndObject()
+}
+
+/// Opens the windows of the last session.
+fn restoreSession(main leafsWindow) void {
+    const saved = leafsSettings().GetString("session")
+    if saved == "" return
+    const root = tree.Parse(saved) else {
+        sit.Warning("", "failed to restore the session")
+        return
+    }
+    setRestoring(true)
+    match root {
+        Array(panes): restoreLegacySession($panes, main)
+        Object(session): restoreTiledSession($session, main)
+        _: {}
+    }
+    setRestoring(false)
+}
+
+fn setRestoring(on bool) void { leafs.Edit(fn(&held leafsState) void capture(on) { held.restoring = on }) }
+
+fn restoreLegacySession($panes own tree.Array, main leafsWindow) void {
+    var list = panes
+    while list.Len() > 0 {
+        const taken = list.Take(0) else { break }
+        match taken {
+            Object(pane): {
+                const cell = newLeafCell()
+                restoreLeaf($pane, cell, .None)
+                if cell.count() > 0 { main.insertTile(-1, cell) }
+            }
+            _: {}
+        }
+    }
+    main.rebuild()
+}
+
+fn restoreTiledSession($session own tree.Object, main leafsWindow) void {
+    var object = session
+    const found = json.TakeArray(&object, "windows") else { return }
+    var windows = found
+    var restoredMain = false
+    while windows.Len() > 0 {
+        const taken = windows.Take(0) else { break }
+        match taken {
+            Object(saved): {
+                var fields = saved
+                const wantsMain = json.TakeBool(&fields, "main", false)
+                if wantsMain && !restoredMain {
+                    restoredMain = true
+                    restoreWindow($fields, main, .None)
+                    continue
+                }
+                const flower = newFlowerWindow()
+                restoreWindow($fields, flower, .None)
+                flower.window.Present()
+            }
+            _: {}
+        }
+    }
+}
+
+fn restoreWindow($saved own tree.Object, window leafsWindow, moved Option<sinty.Variant>) void {
+    var fields = saved
+    match json.TakeArray(&fields, "cells") {
+        Some(list): {
+            var tiles = list
+            while tiles.Len() > 0 {
+                const taken = tiles.Take(0) else { break }
+                match taken {
+                    Object(tile): restoreTile($tile, window, moved)
+                    _: {}
+                }
+            }
+        }
+        None: {}
+    }
+    match readLayout(json.TakeObject(&fields, "layout"), cellIds(window.tiles())) {
+        Some(layout): window.setLayout(layout)
+        None: {}
+    }
+    window.rebuild()
+}
+
+fn restoreTile($saved own tree.Object, window leafsWindow, moved Option<sinty.Variant>) void {
+    var fields = saved
+    const list = json.TakeArray(&fields, "leaves") else { return }
+    var leaves = list
+    const cell = newLeafCell()
+    while leaves.Len() > 0 {
+        const taken = leaves.Take(0) else { break }
+        match taken {
+            Object(leaf): restoreLeaf($leaf, cell, moved)
+            _: {}
+        }
+    }
+    if cell.count() == 0 return
+    window.insertTile(-1, cell)
+    const active = i32.From(json.TakeInt(&fields, "active", 0)) else { 0 }
+    cell.tabs.Notebook.SetCurrentPage(clampInt(active, 0, cell.count() - 1))
+}
+
+fn restoreLeaf($saved own tree.Object, cell leafCell, moved Option<sinty.Variant>) void {
+    var fields = saved
+    var directory = json.TakeText(&fields, "cwd", gio.HomeDirectory())
+    var id = json.TakeText(&fields, "id", "")
+    var brought Option<sinty.Variant> = .None
+    match moved {
+        Some(all): { brought = all.Lookup(id) }
+        None: {}
+    }
+    match brought {
+        Some(state): {
+            const portable = state.LookupText("cwd", "")
+            if portable != "" { directory = sinty.MigrationLocalPath(portable) }
+            if leafById(id).IsSome() { id = gio.UuidStringRandom() }
+        }
+        None: {}
+    }
+    if !sinty.IsFolder(directory) { directory = gio.HomeDirectory() }
+    const pane = newLeafPane(directory, id, emptyList(), brought)
+    listLeaf(pane, -1)
+    cell.addLeaf(pane, false)
+}
+
+/// Gives what a window needs to open on another device.
+fn saveMovedWindow(window leafsWindow) sinty.Variant {
+    var out = json.NewWriter(false)
+    writeWindow(&out, window, isMainWindow(window))
+    var leaves = sinty.NewVariantBuilder("a{sv}")
+    window.leaves().Each(fn(index i32, pane leafPane) void capture(&leaves) {
+        discard index
+        leaves.AddEntry(pane.id, pane.saveMove())
+    })
+    var saved = sinty.NewVariantBuilder("a{sv}")
+    saved.AddEntry("session", sinty.VariantText(out.Text()))
+    saved.AddEntry("leaves", leaves.End())
+    saved.End()
+}
+
+/// Says why Leafs cannot move to another device now, or nothing.
+fn moveProblem() Option<String> {
+    if hostShellMode() return .Some(tr("The host shell cannot leave this device"))
+    const leaves = allLeaves()
+    var index = 0
+    while index < leaves.Len() {
+        const problem = col.At(leaves, index).moveProblem()
+        index += 1
+        if problem.IsSome() return problem
+    }
+    .None
+}
+
+/// Opens a window that came from another device.
+fn rebuildMovedWindow(kind String, data sinty.Variant) Option<sit.Window> {
+    if kind != "main" && kind != "flower" return .None
+    ensureModel()
+    if kind == "main" {
+        match mainLeafsWindow() {
+            Some(start): {
+                const leaves = start.leaves()
+                if leaves.Len() == 1 && col.At(leaves, 0).pristine() { start.window.Window.Destroy() }
+            }
+            None: {}
+        }
+    }
+    const window = if kind == "main" && mainLeafsWindow().IsNone() { buildMainWindow() } else { newFlowerWindow() }
+    setRestoring(true)
+    match parsedObject(data.LookupText("session", "{}")) {
+        Some(session): restoreWindow($session, window, data.Lookup("leaves"))
+        None: {}
+    }
+    setRestoring(false)
+    updateEditActions()
+    window.window.Present()
+    settleMoved()
+    .Some(window.window.Window)
+}
+
+/// Follows moved leaves until their prompts are back.
+fn settleMoved() void {
+    allLeaves().Each(fn(index i32, pane leafPane) void {
+        discard index
+        if pane.isMoving() { pane.arrive() }
+    })
+    if leafs.With(fn(held leafsState) bool { held.settling != 0 }) return
+    const source = sit.AddTimeout(0, 40, fn() bool {
+        var waiting = false
+        allLeaves().Each(fn(index i32, pane leafPane) void capture(&waiting) {
+            discard index
+            if pane.settling() { waiting = true }
+        })
+        answerMoveWaits()
+        if waiting return true
+        leafs.Edit(fn(&held leafsState) void { held.settling = 0 })
+        queueSaveSession()
+        false
+    })
+    leafs.Edit(fn(&held leafsState) void capture(source) { held.settling = source })
+}
+
+fn stillMoving(window leafsWindow) bool {
+    var moving = false
+    window.leaves().Each(fn(index i32, pane leafPane) void capture(&moving) {
+        discard index
+        if pane.isMoving() { moving = true }
+    })
+    moving
+}
+
+/// Tells the migration that a window is ready; returns false when it already is.
+fn waitForMoved(window sit.Window, code u64) bool {
+    const windows = allWindows()
+    var index = 0
+    while index < windows.Len() {
+        const each = col.At(windows, index)
+        index += 1
+        if !sameWidget(each.window.Window.Id(), window.Id()) { continue }
+        if !stillMoving(each) return false
+        leafs.Edit(fn(&held leafsState) void capture($each, code) { held.waits.Push(moveWait { window = each code = code }) })
+        return true
+    }
+    false
+}
+
+fn answerMoveWaits() void {
+    var pending = leafs.Edit(fn(&held leafsState) col.Vec<moveWait> { replace held.waits with col.NewVec<moveWait>() })
+    while pending.Len() > 0 {
+        const taken = pending.Take(0) else { return }
+        if !stillMoving(taken.window) {
+            leafsHost().Emitter().Emit(taken.code)
+            continue
+        }
+        var kept Option<moveWait> = .Some(taken)
+        leafs.Edit(fn(&held leafsState) void capture(var $kept) {
+            const back = replace kept with .None else { return }
+            held.waits.Push(back)
+        })
+    }
+}

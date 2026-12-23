@@ -1,0 +1,546 @@
+package main
+
+import sinty
+import sinty.collections as col
+import sit
+import sit.gio as gio
+import std.text
+import texts
+
+fn globalMenuCode() u64 { 7104 }
+
+fn menuInWindow() bool { leafs.With(fn(held leafsState) bool { held.menuShown }) }
+
+/// Shows the menu bubble of the leaves while no panel shows the menus of the app.
+fn updateMenuInWindow() void {
+    const wanted = leafs.Edit(fn(&held leafsState) bool {
+        const used = match held.globalMenu {
+            Some(found): found.InUse()
+            None: false
+        }
+        held.menuShown = !used
+        held.menuShown
+    })
+    allLeaves().Each(fn(index i32, pane leafPane) void capture(wanted) {
+        discard index
+        pane.menuButton.SetVisible(wanted)
+    })
+}
+
+fn refreshGlobalMenu() void {
+    leafs.Edit(fn(&held leafsState) void {
+        var menu = replace held.globalMenu with .None
+        const taken = replace menu with .None else { return }
+        var refreshed = taken
+        refreshed.Refresh()
+        held.globalMenu = .Some(refreshed)
+    })
+    updateMenuInWindow()
+}
+
+fn showAppMenu(anchor sit.Button) void { discard sinty.PopupAppMenu(leafsHost().Application, anchor) }
+
+fn showSettings() void {
+    if !sinty.OpenAppSettings(leafsId()) { sit.Warning("", "Leafs: failed to open shell settings") }
+}
+
+fn updateEditActions() void {
+    const chosen = match focusedLeaf() {
+        Some(pane): pane.screen.HasSelection()
+        None: false
+    }
+    leafs.With(fn(held leafsState) void capture(chosen) {
+        match held.copyAction {
+            Some(command): command.SetEnabled(chosen)
+            None: {}
+        }
+        match held.detachAction {
+            Some(command): command.SetEnabled(held.leaves.Len() > 1)
+            None: {}
+        }
+    })
+}
+
+fn applySettings() void {
+    allLeaves().Each(fn(index i32, pane leafPane) void {
+        discard index
+        pane.dress()
+    })
+}
+
+fn usesAutoTheme() bool { hostShellMode() || leafsSettings().GetString("color-scheme") == "auto" }
+
+fn applyAutoTheme() void {
+    if usesAutoTheme() { applySettings() }
+}
+
+/// How opaque the terminals are with the effect of the desktop.
+fn backgroundAlpha() f64 {
+    match sinty.ReadBackgroundEffect(desktopSettings()) {
+        Liquid: 0.62
+        Glass: 0.72
+        Blur: 0.78
+        Disabled: 1.0
+    }
+}
+
+fn terminalIsDark() bool {
+    const scheme = leafsSettings().GetString("color-scheme")
+    if scheme == "auto" return sinty.ThemeAppDark()
+    const color = sinty.ColorValue(terminalTheme(scheme).Background)
+    const light = 0.299 * colorChannel(color, 16) + 0.587 * colorChannel(color, 8) + 0.114 * colorChannel(color, 0)
+    light < 0.5
+}
+
+/// Makes the window light or dark like its terminals.
+fn syncWindowChrome() void {
+    const dark = hostShellMode() || terminalIsDark()
+    const wanted = if dark { 1 } else { 0 }
+    const changed = leafs.Edit(fn(&held leafsState) bool capture(wanted) {
+        const before = held.dark
+        held.dark = wanted
+        before != wanted
+    })
+    if changed { sit.ThemeForceScheme(dark) }
+}
+
+fn forceHostShellAccent() void {
+    if texts.Lower(sinty.CurrentAccentHex()) != hostShellAccent() { sit.ThemeForceAccent(hostShellAccent()) }
+}
+
+/// Follows the settings of Leafs and the look of the desktop.
+fn watchSettings() void {
+    const settings = leafsSettings()
+    discard sinty.WatchSetting(settings, "font-size", fn() void { applySettings() })
+    discard sinty.WatchSetting(settings, "font-family", fn() void { applySettings() })
+    discard sinty.WatchSetting(settings, "scrollback-lines", fn() void { applySettings() })
+    discard sinty.WatchSetting(settings, "color-scheme", fn() void {
+        syncWindowChrome()
+        applySettings()
+    })
+    match desktopSettings() {
+        Some(desktop): {
+            discard sinty.WatchSetting(desktop, "accent-color", fn() void { applyAutoTheme() })
+            discard sinty.WatchSetting(desktop, "custom-accent-color", fn() void { applyAutoTheme() })
+            discard sinty.WatchSetting(desktop, "background-effect", fn() void { applySettings() })
+        }
+        None: {}
+    }
+    discard sinty.ConnectThemeModeChanged(fn() void {
+        syncWindowChrome()
+        applyAutoTheme()
+    })
+    discard sit.ThemeOnChanged(fn() void {
+        applyAutoTheme()
+        if !hostShellMode() return
+        discard sit.AddIdle(sit.PriorityDefaultIdle(), fn() bool {
+            forceHostShellAccent()
+            false
+        })
+    })
+}
+
+fn zoom(step i32) void {
+    const settings = leafsSettings()
+    discard settings.SetInt("font-size", clampInt(settings.GetInt("font-size") + step, 6, 72))
+}
+
+fn leafsMenu() sit.Menu {
+    const file = sit.NewMenu()
+    file.AppendSection(.None, sinty.MenuOf([
+        sinty.NewMenuLine(tr("New Leaf"), "app.new-leaf"),
+        sinty.NewMenuLine(tr("New Tab"), "app.new-tab"),
+        sinty.NewMenuLine(tr("New Flower"), "app.new-flower"),
+        sinty.NewMenuLine(tr("New Bloom"), "app.new-bloom")
+    ]))
+    file.AppendSection(.None, sinty.MenuOf([
+        sinty.NewMenuLine(tr("Detach Leaf to Flower"), "app.detach-leaf"),
+        sinty.NewMenuLine(tr("Close Leaf"), "app.close-leaf")
+    ]))
+    file.AppendSection(.None, sinty.MenuOf([
+        sinty.NewMenuLine(tr("Close Window"), "win.close"),
+        sinty.NewMenuLine(tr("Quit"), "app.quit")
+    ]))
+    const change = sit.NewMenu()
+    change.AppendSection(.None, sinty.MenuOf([
+        sinty.NewMenuLine(tr("Copy"), "app.copy"),
+        sinty.NewMenuLine(tr("Paste"), "app.paste"),
+        sinty.NewMenuLine(tr("Select All"), "app.select-all")
+    ]))
+    change.AppendSection(.None, sinty.MenuOf([sinty.NewMenuLine(tr("Clear"), "app.clear")]))
+    change.AppendSection(.None, sinty.MenuOf([sinty.NewMenuLine(tr("Settings"), "app.settings")]))
+    const shown = sit.NewMenu()
+    shown.AppendSection(.None, sinty.MenuOf([
+        sinty.NewMenuLine(tr("Zoom In"), "app.zoom-in"),
+        sinty.NewMenuLine(tr("Zoom Out"), "app.zoom-out"),
+        sinty.NewMenuLine(tr("Actual Size"), "app.zoom-reset")
+    ]))
+    shown.AppendSection(.None, sinty.MenuOf([sinty.NewMenuLine(tr("Fullscreen"), "win.fullscreen")]))
+    shown.AppendSection(.None, sinty.MenuOf([sinty.NewMenuLine(tr("Command Cheatsheet"), "app.cheatsheet")]))
+    const menu = sit.NewMenu()
+    menu.AppendSubmenu(.Some(tr("File")), file)
+    menu.AppendSubmenu(.Some(tr("Edit")), change)
+    menu.AppendSubmenu(.Some(tr("View")), shown)
+    menu
+}
+
+fn addLeafsCommands(host sinty.AppHost) void {
+    discard host.AddCommand("settings", fn() void { showSettings() })
+    discard host.AddCommand("new-leaf", fn() void { discard insertLeafAfter(focusedLeaf(), "", emptyList()) })
+    discard host.AddCommand("new-tab", fn() void { discard insertTabAfter(focusedLeaf(), "", emptyList()) })
+    discard host.AddCommand("new-flower", fn() void { openFlower("") })
+    discard host.AddCommand("new-bloom", fn() void { spawnBloom("", "") })
+    const detach = host.AddCommand("detach-leaf", fn() void {
+        const pane = focusedLeaf() else { return }
+        detachLeaf(pane)
+    })
+    discard host.AddCommand("close-leaf", fn() void {
+        const pane = focusedLeaf() else { return }
+        closeLeaf(pane)
+    })
+    const copy = host.AddCommand("copy", fn() void {
+        const pane = focusedLeaf() else { return }
+        pane.screen.Copy()
+    })
+    copy.SetEnabled(false)
+    leafs.Edit(fn(&held leafsState) void capture(copy, detach) {
+        held.copyAction = .Some(copy)
+        held.detachAction = .Some(detach)
+    })
+    discard host.AddCommand("paste", fn() void {
+        const pane = focusedLeaf() else { return }
+        smartPaste(pane.screen)
+    })
+    discard host.AddCommand("select-all", fn() void {
+        const pane = focusedLeaf() else { return }
+        pane.screen.SelectAll()
+    })
+    discard host.AddCommand("clear", fn() void {
+        const pane = focusedLeaf() else { return }
+        clearTerminal(pane.screen)
+    })
+    discard host.AddCommand("zoom-in", fn() void { zoom(1) })
+    discard host.AddCommand("zoom-out", fn() void { zoom(-1) })
+    discard host.AddCommand("zoom-reset", fn() void { leafsSettings().Reset("font-size") })
+    discard host.AddCommand("cheatsheet", fn() void { toggleCheatsheet() })
+    discard host.AddCommand("quit", fn() void { leafsHost().Quit() })
+    const native = host.Application.Native
+    native.SetAccelsForAction("app.new-leaf", ["<Control><Shift>n"])
+    native.SetAccelsForAction("app.new-tab", ["<Control><Shift>t"])
+    native.SetAccelsForAction("app.new-bloom", ["<Control><Shift>b"])
+    native.SetAccelsForAction("app.copy", ["<Control><Shift>c"])
+    native.SetAccelsForAction("app.paste", ["<Control><Shift>v"])
+    native.SetAccelsForAction("app.settings", ["<Control>comma"])
+    native.SetAccelsForAction("app.zoom-in", ["<Control>plus", "<Control>equal"])
+    native.SetAccelsForAction("app.zoom-out", ["<Control>minus"])
+    native.SetAccelsForAction("app.zoom-reset", ["<Control>0"])
+    native.SetAccelsForAction("win.close", ["<Control><Shift>w"])
+    native.SetAccelsForAction("win.fullscreen", ["F11"])
+    native.SetAccelsForAction("app.cheatsheet", ["<Control><Shift>h"])
+}
+
+/// Reads the saved connections and blooms, once.
+fn ensureModel() void {
+    const known = leafs.Edit(fn(&held leafsState) bool {
+        const before = held.ready
+        held.ready = true
+        before
+    })
+    if known return
+    loadSshSessions()
+    loadBlooms()
+    updateDockMenu()
+}
+
+fn buildMainWindow() leafsWindow {
+    const window = newLeafsWindow()
+    const kept = window.Clone()
+    leafs.Edit(fn(&held leafsState) void capture($kept) { held.main = .Some(kept) })
+    const keys = sit.NewEventControllerKey()
+    keys.SetPropagationPhase(.Capture)
+    discard keys.OnKeyPressed(fn(value u32, code u32, modifiers u32) bool {
+        discard code
+        leafsKey(value, modifiers)
+    })
+    window.window.Window.AddController(keys)
+    followWindow(window)
+    window
+}
+
+fn leafsKey(value u32, modifiers u32) bool {
+    const control = (modifiers & 4) != 0
+    const shift = (modifiers & 1) != 0
+    if !control return false
+    if !shift {
+        if value != 113 return false
+        saveSession()
+        match mainLeafsWindow() {
+            Some(main): main.window.Window.Close()
+            None: {}
+        }
+        return true
+    }
+    const letter = if value >= 65 && value <= 90 { value + 32 } else { value }
+    if letter == 110 {
+        discard insertLeafAfter(focusedLeaf(), "", emptyList())
+        return true
+    }
+    if letter == 116 {
+        discard insertTabAfter(focusedLeaf(), "", emptyList())
+        return true
+    }
+    if letter == 98 {
+        spawnBloom("", "")
+        return true
+    }
+    if letter == 104 {
+        toggleCheatsheet()
+        return true
+    }
+    const pane = focusedLeaf() else { return false }
+    if letter == 99 && pane.screen.HasSelection() {
+        pane.screen.Copy()
+        return true
+    }
+    if letter == 118 {
+        smartPaste(pane.screen)
+        return true
+    }
+    false
+}
+
+fn takeStartCommand() texts.List { leafs.Edit(fn(&held leafsState) texts.List { replace held.startCommand with texts.NewList() }) }
+
+fn takeStartDirectory() String { leafs.Edit(fn(&held leafsState) String { replace held.startDirectory with "" }) }
+
+/// Shows Leafs, with the last session or what the command line asked for.
+fn showLeafs() leafsWindow {
+    const command = takeStartCommand()
+    match mainLeafsWindow() {
+        Some(main): {
+            main.window.Present()
+            if command.Len() > 0 { discard insertLeafAfter(.None, "", command) }
+            return main
+        }
+        None: {}
+    }
+    ensureModel()
+    const others = flowerWindows().Len() > 0
+    const main = buildMainWindow()
+    const directory = takeStartDirectory()
+    if hostShellMode() {
+        main.window.SetTitle(tr("Host Shell"))
+        discard insertLeafAfter(.None, "", emptyList())
+    } else {
+        if directory != "" || command.Len() > 0 || others {
+            discard insertLeafAfter(.None, directory, command)
+        } else {
+            restoreSession(main)
+            if allLeaves().Len() == 0 { discard insertLeafAfter(.None, "", emptyList()) }
+        }
+    }
+    updateEditActions()
+    main.window.Present()
+    main
+}
+
+/// The command after -e, -x, --command or --; a single argument with spaces is split like a shell does.
+fn commandToRun(arguments texts.List) texts.List {
+    var index = 1
+    while index < arguments.Len() {
+        const argument = arguments.At(index)
+        index += 1
+        if argument != "-e" && argument != "-x" && argument != "--command" && argument != "--" { continue }
+        var rest = texts.NewList()
+        while index < arguments.Len() {
+            rest.Append(text.Copy(arguments.At(index)))
+            index += 1
+        }
+        if rest.Len() == 1 && text.Contains(rest.At(0), " ") {
+            const parsed = sinty.ShellSplit(rest.At(0))
+            if parsed.Len() > 0 return parsed
+        }
+        return rest
+    }
+    texts.NewList()
+}
+
+/// The folder given on the command line, or nothing.
+fn folderToOpen(arguments texts.List) String {
+    var found = ""
+    var index = 1
+    while index < arguments.Len() {
+        const argument = arguments.At(index)
+        if text.StartsWith(argument, "--working-directory=") { found = after(argument, 20) }
+        if (argument == "--working-directory" || argument == "-w") && index + 1 < arguments.Len() {
+            index += 1
+            found = text.Copy(arguments.At(index))
+        }
+        index += 1
+    }
+    found
+}
+
+fn takeCommandLine(arguments texts.List) Option<sinty.StartupRequest> {
+    const command = commandToRun(arguments)
+    const directory = folderToOpen(arguments)
+    match mainLeafsWindow() {
+        Some(main): {
+            if directory != "" {
+                main.window.Present()
+                discard insertLeafAfter(.None, directory, command)
+                return .None
+            }
+            if command.Len() == 0 && arguments.Contains("--new-window") {
+                openFlower("")
+                return .None
+            }
+        }
+        None: {}
+    }
+    leafs.Edit(fn(&held leafsState) void capture($command, $directory) {
+        held.startCommand = command
+        held.startDirectory = directory
+    })
+    .Some(sinty.NewStartupRequest(.Activate, texts.NewList(), ""))
+}
+
+struct leafsApp implements sinty.AppState<leafsApp> {
+    held bool
+
+    fn Startup(&self, host sinty.AppHost) void {
+        const settings = sinty.AppSettings(leafsId())
+        const desktop = sinty.AppSettings("dev.sinty.desktop")
+        leafs.Edit(fn(&held leafsState) void capture(settings, desktop) {
+            held.settings = settings
+            held.desktop = desktop
+        })
+        host.AddIcons("singularity-leafs/icons")
+        installTileIcon()
+        setupStyles()
+        if hostShellMode() { forceHostShellAccent() }
+        host.Application.SetMenubar(leafsMenu())
+        addLeafsCommands(host)
+        const watched = sinty.WatchGlobalMenu(host.Emitter(), globalMenuCode())
+        leafs.Edit(fn(&held leafsState) void capture($watched) { held.globalMenu = .Some(watched) })
+        updateMenuInWindow()
+        watchSettings()
+        syncWindowChrome()
+        installIntents(host)
+        if hostShellMode() return
+        const bus = host.Application.Bus() else { return }
+        leafs.Edit(fn(&held leafsState) void capture(bus, host) {
+            held.dock.Push(sinty.NewDockMenu(bus, leafsId(), host.Emitter(), dockCode()))
+        })
+    }
+
+    fn CommandLine(&self, arguments texts.List, directory String) Option<sinty.StartupRequest> {
+        discard directory
+        takeCommandLine(arguments)
+    }
+
+    fn Message(&self, code u64, $item Option<sinty.EventItem>) void {
+        if code == globalMenuCode() {
+            refreshGlobalMenu()
+            return
+        }
+        if code == chipMovedCode() {
+            allWindows().Each(fn(index i32, window leafsWindow) void {
+                discard index
+                window.tiles().Each(fn(at i32, tile leafCell) void {
+                    discard at
+                    tile.reorder()
+                })
+            })
+            return
+        }
+        if code == cheatClosedCode() {
+            cheatPanelClosed()
+            return
+        }
+        const chosen = item else { return }
+        if code == dockCode() {
+            openDockItem(sinty.ItemText(chosen))
+            return
+        }
+        if code != chipChosenCode() && code != chipClosedCode() return
+        const pane = leafById(sinty.WidgetName(chosen)) else { return }
+        if code == chipClosedCode() {
+            closeLeaf(pane)
+            return
+        }
+        const cell = cellOf(pane) else { return }
+        cell.show(pane)
+    }
+
+    fn HasSearch(self) bool { !hostShellMode() }
+
+    fn Search(&self, call sinty.SearchCall) void { answerSearch(call) }
+
+    fn Shutdown(&self) void {
+        const waiting = leafs.Edit(fn(&held leafsState) u32 { replace held.saveSource with 0 })
+        if waiting != 0 { discard sit.RemoveSource(waiting) }
+        saveSession()
+        allLeaves().Each(fn(index i32, pane leafPane) void {
+            discard index
+            pane.prepareClose()
+        })
+    }
+
+    fn BuildPlan(&self, $request sinty.StartupRequest) sinty.StartupPlan<leafsApp> {
+        if sinty.IsServiceRequest(request) return sinty.ServicePlan<leafsApp>("leafs-1")
+        sinty.SingleTaskPlan<leafsApp>("leafs-1", "window", .Shell,
+            fn(&state leafsApp, context sinty.StartupContext) Result<void, sinty.StartupError> {
+                context.SetWindow(.Some(showLeafs().window.Window))
+                .Ok
+            })
+    }
+
+    fn HandleRequest(&self, $request sinty.StartupRequest) void {
+        discard request
+        discard showLeafs()
+    }
+
+    fn SaveModel(&self) sinty.Variant {
+        var empty = sinty.NewVariantBuilder("a{sv}")
+        empty.End()
+    }
+
+    fn RestoreModel(&self, model sinty.Variant) Result<void, sinty.MigrationError> {
+        discard model
+        .Ok
+    }
+
+    fn WindowKind(&self, window sit.Window) String {
+        const shown = leafsWindowOf(window) else { return "" }
+        if isMainWindow(shown) { "main" } else { "flower" }
+    }
+
+    fn PrepareMove(&self) Result<void, sinty.MigrationError> {
+        const problem = moveProblem() else { return .Ok }
+        .Err(sinty.MigrationError { Failure = .Unsupported Message = problem })
+    }
+
+    fn SaveWindow(&self, window sit.Window) sinty.Variant {
+        const shown = leafsWindowOf(window) else {
+            var empty = sinty.NewVariantBuilder("a{sv}")
+            return empty.End()
+        }
+        saveMovedWindow(shown)
+    }
+
+    fn RebuildWindow(&self, kind String, data sinty.Variant) Option<sit.Window> { rebuildMovedWindow(kind, data) }
+
+    fn WaitForWindow(&self, window sit.Window, code u64) bool { waitForMoved(window, code) }
+}
+
+fn leafsWindowOf(window sit.Window) Option<leafsWindow> {
+    const windows = allWindows()
+    var index = 0
+    while index < windows.Len() {
+        const each = col.At(windows, index)
+        index += 1
+        if sameWidget(each.window.Window.Id(), window.Id()) return .Some(each)
+    }
+    .None
+}

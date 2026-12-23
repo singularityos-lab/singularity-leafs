@@ -1,0 +1,192 @@
+package main
+
+import sinty
+import sinty.collections as col
+import sit
+import std.format
+import std.text
+import texts
+
+enum quickKind {
+    Remote
+    Bloom
+}
+
+struct quickEntry {
+    name String
+    detail String
+}
+
+/// Opens the list of saved connections.
+fn showSshPopover(anchor sit.Button) void {
+    var entries = col.NewVec<quickEntry>()
+    sshSessions().Each(fn(index i32, each sshSession) void capture(&entries) {
+        discard index
+        entries.Push(quickEntry { name = text.Copy(each.name) detail = each.address() + ":" + format.I64(each.port) })
+    })
+    showQuickPopover(anchor, .Remote, entries)
+}
+
+/// Opens the list of saved blooms.
+fn showBloomPopover(anchor sit.Button) void {
+    var entries = col.NewVec<quickEntry>()
+    savedBlooms().Each(fn(index i32, each bloomDef) void capture(&entries) {
+        discard index
+        entries.Push(quickEntry { name = text.Copy(each.label) detail = text.Copy(each.command) })
+    })
+    showQuickPopover(anchor, .Bloom, entries)
+}
+
+fn askQuick(kind quickKind, index i32) void {
+    if kind == .Bloom {
+        showBloomDialog(index)
+        return
+    }
+    const list = sshSessions()
+    if index < 0 || index >= list.Len() {
+        showSshDialog("")
+        return
+    }
+    showSshDialog(col.At(list, index).id)
+}
+
+fn openQuick(kind quickKind, index i32) void {
+    if kind == .Bloom {
+        const list = savedBlooms()
+        if index >= list.Len() return
+        const chosen = col.At(list, index)
+        spawnBloom(chosen.label, chosen.command)
+        return
+    }
+    const list = sshSessions()
+    if index < list.Len() { connectSsh(col.At(list, index)) }
+}
+
+fn deleteQuick(kind quickKind, index i32) void {
+    if kind == .Bloom { deleteBloom(index) } else { deleteSshSession(index) }
+}
+
+fn showQuickPopover(anchor sit.Button, kind quickKind, entries col.Vec<quickEntry>) void {
+    const remote = kind == .Remote
+    const popover = sit.NewPopover()
+    popover.SetParent(anchor)
+    popover.SetHasArrow(true)
+    discard popover.OnClosed(fn() void capture(popover) {
+        discard sit.AddIdle(sit.PriorityDefaultIdle(), fn() bool capture(popover) {
+            if popover.IsAlive() { popover.Unparent() }
+            false
+        })
+    })
+    const root = sit.NewBox(.Vertical, 0)
+    root.SetSizeRequest(290, -1)
+    const header = sit.NewBox(.Horizontal, 0)
+    header.SetMarginStart(14)
+    header.SetMarginEnd(6)
+    header.SetMarginTop(10)
+    header.SetMarginBottom(8)
+    const title = sit.NewLabel(if remote { tr("SSH Sessions") } else { tr("Blooms") })
+    title.AddCssClass("heading")
+    title.SetHexpand(true)
+    title.SetXalign(0.0)
+    const adder = sit.NewButtonFromIconName("list-add-symbolic")
+    adder.SetTooltipText(if remote { tr("New SSH Session") } else { tr("New Bloom") })
+    adder.AddCssClass("flat")
+    adder.SetValign(.Center)
+    discard adder.OnClicked(fn() void capture(popover, kind) {
+        popover.Popdown()
+        askQuick(kind, -1)
+    })
+    header.Append(title)
+    header.Append(adder)
+    root.Append(header)
+    root.Append(sit.NewSeparator(.Horizontal))
+    const list = sit.NewListBox()
+    list.SetSelectionMode(.None)
+    list.AddCssClass("boxed-list")
+    list.SetMarginTop(6)
+    list.SetMarginBottom(6)
+    list.SetMarginStart(8)
+    list.SetMarginEnd(8)
+    if entries.Len() == 0 {
+        const empty = sit.NewListBoxRow()
+        empty.SetActivatable(false)
+        const words = sit.NewLabel(if remote { tr("No sessions - click + to add one") } else { tr("No blooms - click + to add one") })
+        words.SetOpacity(0.5)
+        words.SetMarginTop(14)
+        words.SetMarginBottom(14)
+        empty.SetChild(words)
+        list.Append(empty)
+    }
+    entries.Each(fn(index i32, entry quickEntry) void capture(list, popover, kind) {
+        list.Append(quickRow(popover, kind, index, entry))
+    })
+    const scroll = sit.NewScrolledWindow()
+    scroll.SetPolicy(.Never, .Automatic)
+    scroll.SetMaxContentHeight(320)
+    scroll.SetPropagateNaturalHeight(true)
+    scroll.SetChild(list)
+    root.Append(scroll)
+    popover.SetChild(root)
+    popover.Popup()
+}
+
+fn quickButton(icon String, tooltip String) sit.Button {
+    const button = sit.NewButtonFromIconName(icon)
+    button.AddCssClass("flat")
+    button.SetValign(.Center)
+    sinty.SetAccessibleLabel(button, tooltip)
+    button
+}
+
+fn quickRow(popover sit.Popover, kind quickKind, index i32, entry quickEntry) sit.ListBoxRow {
+    const remote = kind == .Remote
+    const row = sit.NewListBoxRow()
+    const box = sit.NewBox(.Horizontal, 8)
+    box.SetMarginStart(8)
+    box.SetMarginEnd(4)
+    box.SetMarginTop(6)
+    box.SetMarginBottom(6)
+    const icon = sit.NewImageFromIconName(if remote { "network-server-symbolic" } else { "system-run-symbolic" })
+    icon.SetPixelSize(16)
+    icon.SetOpacity(0.7)
+    const labels = sit.NewBox(.Vertical, 2)
+    labels.SetHexpand(true)
+    const name = sit.NewLabel(entry.name)
+    name.SetXalign(0.0)
+    name.SetHalign(.Start)
+    const detail = sit.NewLabel(entry.detail)
+    detail.SetXalign(0.0)
+    detail.SetHalign(.Start)
+    if !remote { detail.SetEllipsize(.End) }
+    detail.AddCssClass("caption")
+    detail.SetOpacity(0.55)
+    labels.Append(name)
+    labels.Append(detail)
+    const change = quickButton(if remote { "document-edit-symbolic" } else { "view-more-symbolic" }, tr("Edit"))
+    discard change.OnClicked(fn() void capture(popover, kind, index) {
+        popover.Popdown()
+        askQuick(kind, index)
+    })
+    const bin = quickButton("user-trash-symbolic", tr("Delete"))
+    bin.AddCssClass("destructive-action")
+    discard bin.OnClicked(fn() void capture(popover, kind, index) {
+        deleteQuick(kind, index)
+        popover.Popdown()
+    })
+    box.Append(icon)
+    box.Append(labels)
+    box.Append(change)
+    box.Append(bin)
+    row.SetChild(box)
+    row.SetActivatable(true)
+    const click = sit.NewGestureClick()
+    discard click.OnReleased(fn(count i32, x f64, y f64) void capture(popover, kind, index) {
+        discard count
+        discard x
+        discard y
+        popover.Popdown()
+        openQuick(kind, index)
+    })
+    row.AddController(click)
+    row
+}

@@ -1,0 +1,151 @@
+package main
+
+import linux
+import sinty
+import sinty.cells as cells
+import sinty.terminal as vte
+import sit
+import sit.gio as gio
+import std.format
+import std.text
+import texts
+
+/// The size the terminal had last, to tell its program once a resize ends.
+struct terminalSize {
+    known bool
+    source u32
+}
+
+/// Makes an empty terminal that keeps its scroll when it moves between windows.
+fn newLeafTerminal(top i64, bottom i64) vte.TerminalView {
+    const screen = vte.NewWaiting()
+    const area = screen.Widget()
+    area.SetHexpand(true)
+    area.SetVexpand(true)
+    screen.SetPadding(top, 12, bottom, 12)
+    const saved = screen.Clone()
+    const restored = screen.Clone()
+    sinty.SetMigrationStateful(area,
+        fn() Option<sinty.Variant> capture($saved) { .Some(sinty.VariantText(format.U64(saved.ScrollOffset()))) },
+        fn($state sinty.Variant) void capture($restored) {
+            const lines = texts.ParseUnsigned(state.Text(), 10, 63) else { return }
+            restored.SetScrollOffset(lines)
+        })
+    screen
+}
+
+/// Runs a handler for what happens in a terminal, and draws the program again 180 ms after a resize.
+fn followTerminal(screen vte.TerminalView, $handler fn(vte.Events) void) void {
+    const shown = screen.Clone()
+    const size = cells.NewCell<terminalSize>(terminalSize { known = false source = 0 })
+    screen.OnEvents(fn() void capture($shown, $size, $handler) {
+        const events = shown.TakeEvents()
+        if events.Resized { settleSize(shown, size) }
+        handler(events)
+    })
+}
+
+fn settleSize(screen vte.TerminalView, size cells.Cell<terminalSize>) void {
+    const first = cells.Change<terminalSize, bool>(size, fn(&held terminalSize) bool {
+        const fresh = !held.known
+        held.known = true
+        fresh
+    })
+    if first return
+    const waiting = cells.Read<terminalSize, u32>(size, fn(held terminalSize) u32 { held.source })
+    if waiting != 0 { discard sit.RemoveSource(waiting) }
+    const shown = screen.Clone()
+    const kept = size.Clone()
+    const source = sit.AddTimeout(0, 180, fn() bool capture($shown, $kept) {
+        kept.Edit(fn(&held terminalSize) void { held.source = 0 })
+        redrawForeground(shown)
+        false
+    })
+    size.Edit(fn(&held terminalSize) void capture(source) { held.source = source })
+}
+
+fn windowChangeSignal() i32 { 28 }
+
+fn redrawForeground(screen vte.TerminalView) void {
+    const group = screen.ForegroundGroup() else { return }
+    if group > 0 { discard linux.Signal(0 - group, windowChangeSignal()) }
+}
+
+fn sendSignal(process i32, number i32) bool {
+    linux.Signal(process, number) else { return false }
+    true
+}
+
+fn clearTerminal(screen vte.TerminalView) void { screen.Reset(true) }
+
+fn pasteFolder() String {
+    const jail = gio.XdgUserRuntimeDir() + "/ush"
+    if sinty.IsFolder(jail) return jail + "/paste"
+    gio.GetTmpDir() + "/leafs-pasted"
+}
+
+/// Pastes the clipboard; an image without text is saved and its path is typed instead.
+fn smartPaste(screen vte.TerminalView) void {
+    if !sinty.ClipboardHasOnlyImage(screen.Widget()) {
+        screen.Paste()
+        return
+    }
+    const folder = pasteFolder()
+    discard sinty.MakePrivateFolder(folder)
+    const path = folder + "/img-" + format.I64(gio.GetRealTime() / 1000000) + "-" + number(nextPaste()) + ".png"
+    const shown = screen.Clone()
+    screen.Widget().GetClipboard().ReadTexture(fn(image Option<sit.Texture>) void capture($shown, $path) {
+        const texture = image else {
+            shown.Paste()
+            return
+        }
+        if !texture.SaveToPng(path) {
+            sit.Warning("", "leafs smart_paste: cannot save the image; falling back to text paste")
+            shown.Paste()
+            return
+        }
+        shown.Write(gio.ShellQuote(path) + " ")
+    })
+}
+
+@threadlocal
+var pastes i32 = 0
+
+fn nextPaste() i32 {
+    pastes.Edit(fn(&count i32) i32 {
+        const next = count + 1
+        count = next
+        next
+    })
+}
+
+/// Gives the terminal its font, scrollback and colours.
+fn dressTerminal(screen vte.TerminalView, theme sinty.TerminalTheme, alpha f64) void {
+    const chosen = leafsSettings()
+    screen.SetFont(chosen.GetString("font-family") + " " + number(chosen.GetInt("font-size")))
+    const lines = u32.From(chosen.GetInt("scrollback-lines")) else { 10000 }
+    screen.SetScrollbackLines(lines)
+    const foreground = sinty.ColorValue(theme.Foreground)
+    var palette [16]u32 = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    var index i32 = 0
+    for slot in [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] {
+        const at = usize.From(slot) else { continue }
+        palette[at] = theme.PaletteValue(index)
+        index += 1
+    }
+    screen.SetColors(foreground, sinty.ColorValue(theme.Background), foreground, palette)
+    screen.SetBackgroundAlpha(alpha)
+}
+
+/// Finds a terminal theme, or the one Leafs falls back on.
+fn terminalTheme(id String) sinty.TerminalTheme {
+    const accent = sinty.CurrentAccentHex()
+    const dark = sinty.ThemeAppDark()
+    match sinty.TerminalThemeById(id, accent, dark) {
+        Some(found): found
+        None: {
+            const fallback = sinty.TerminalThemeById("onedark", accent, dark) else { return sinty.AutoTerminalTheme(accent, true) }
+            fallback
+        }
+    }
+}

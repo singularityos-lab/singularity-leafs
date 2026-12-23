@@ -1,0 +1,217 @@
+package main
+
+import sinty
+import sinty.cells as cells
+import sinty.collections as col
+import sit
+import std.text
+import texts
+
+struct windowState {
+    tiles col.Vec<leafCell>
+    layout Option<sinty.TileTree>
+    splits col.Vec<sit.Paned>
+}
+
+/// One window of Leafs: the first one or a flower.
+struct leafsWindow implements col.Cloner<leafsWindow> {
+    window sinty.AppWindow
+    box sit.Box
+    overlay sit.Overlay
+    state cells.Cell<windowState>
+
+    fn Clone(self) leafsWindow { leafsWindow { window = self.window box = self.box overlay = self.overlay state = self.state.Clone() } }
+
+    fn same(self, other leafsWindow) bool { self.state.Same(other.state) }
+
+    fn tiles(self) col.Vec<leafCell> {
+        cells.Read<windowState, col.Vec<leafCell>>(self.state, fn(held windowState) col.Vec<leafCell> { col.CloneVec(held.tiles) })
+    }
+
+    fn leaves(self) col.Vec<leafPane> {
+        var found = col.NewVec<leafPane>()
+        self.tiles().Each(fn(index i32, tile leafCell) void capture(&found) {
+            discard index
+            tile.leaves().Each(fn(at i32, pane leafPane) void capture(&found) {
+                discard at
+                found.Push(pane.Clone())
+            })
+        })
+        found
+    }
+
+    fn insertTile(self, index i32, tile leafCell) void {
+        const kept = tile.Clone()
+        self.state.Edit(fn(&held windowState) void capture(index, $kept) {
+            if index < 0 || index >= held.tiles.Len() {
+                held.tiles.Push(kept)
+                return
+            }
+            held.tiles.Insert(index, kept)
+        })
+    }
+
+    fn dropTile(self, tile leafCell) void {
+        self.state.Edit(fn(&held windowState) void capture(tile) {
+            const at = cellIndex(held.tiles, tile.id)
+            if at >= 0 { held.tiles.RemoveAt(at) }
+        })
+    }
+
+    fn forgetLayout(self) void { self.state.Edit(fn(&held windowState) void { held.layout = .None }) }
+
+    fn setLayout(self, layout sinty.TileTree) void {
+        const kept = copyTree(layout)
+        self.state.Edit(fn(&held windowState) void capture($kept) { held.layout = .Some(kept) })
+    }
+
+    /// The tiles as placed, balanced when they were never moved.
+    fn layout(self) Option<sinty.TileTree> {
+        const known = cells.Read<windowState, Option<sinty.TileTree>>(self.state, fn(held windowState) Option<sinty.TileTree> {
+            match held.layout {
+                Some(found): .Some(copyTree(found))
+                None: .None
+            }
+        })
+        if known.IsSome() return known
+        const made = rebalanced(cellIds(self.tiles()), self.box.GetWidth(), self.box.GetHeight()) else { return .None }
+        self.setLayout(made)
+        .Some(made)
+    }
+
+    fn removeFromLayout(self, tile leafCell) void {
+        const found = self.layout() else { return }
+        var tree = found
+        if !tree.Remove(tile.id) return
+        if tree.IsEmpty() {
+            self.forgetLayout()
+            return
+        }
+        self.setLayout(tree)
+    }
+
+    fn placeInLayout(self, target leafCell, inserted leafCell, zone sinty.TileZone) void {
+        self.setLayout(placeCell(self.layout(), cellIds(self.tiles()), target.id, inserted.id, zone))
+    }
+
+    /// Lays the tiles out again.
+    fn rebuild(self) void {
+        const tiles = self.tiles()
+        self.state.Edit(fn(&held windowState) void {
+            held.splits.Each(fn(index i32, split sit.Paned) void {
+                discard index
+                split.UnsetStartChild()
+                split.UnsetEndChild()
+            })
+            held.splits.Clear()
+        })
+        while true {
+            const child = self.box.GetFirstChild() else { break }
+            self.box.Remove(child)
+        }
+        if tiles.Len() == 0 {
+            self.forgetLayout()
+            return
+        }
+        match self.layout() {
+            Some(tree): {
+                var splits = col.NewVec<sit.Paned>()
+                self.box.Append(tiledWidget(tiles, tree, 0, self.box.GetWidth(), self.box.GetHeight(), &splits))
+                var pending Option<col.Vec<sit.Paned>> = .Some(splits)
+                self.state.Edit(fn(&held windowState) void capture(var $pending) {
+                    const taken = replace pending with .None else { return }
+                    held.splits = $taken
+                })
+            }
+            None: {}
+        }
+        self.leaves().Each(fn(index i32, pane leafPane) void {
+            discard index
+            pane.redraw()
+        })
+    }
+}
+
+
+fn sameWidget(first sit.WidgetId, second sit.WidgetId) bool { first.Slot == second.Slot && first.Generation == second.Generation }
+
+/// Makes the widgets of a part of the layout, with every tile given the same room.
+fn tiledWidget(tiles col.Vec<leafCell>, tree sinty.TileTree, node i32, width i32, height i32, &splits col.Vec<sit.Paned>) sit.WidgetRef {
+    if tree.IsTile(node) {
+        const at = cellIndex(tiles, tree.Tile(node))
+        if at < 0 return sit.NewBox(.Vertical, 0).AsWidget()
+        const tile = col.At(tiles, at)
+        return tile.tabs.Box.AsWidget()
+    }
+    const horizontal = tree.Horizontal(node)
+    const paned = sit.NewPaned(if horizontal { .Horizontal } else { .Vertical })
+    splits.Push(paned)
+    paned.AddCssClass("leaf-paned")
+    paned.SetResizeStartChild(true)
+    paned.SetResizeEndChild(true)
+    paned.SetShrinkStartChild(false)
+    paned.SetShrinkEndChild(false)
+    const ratio = positionRatio(tree, node)
+    const span = if horizontal { width } else { height }
+    var first = 0
+    var second = 0
+    if span > 1 {
+        first = dividerPlace(span, ratio)
+        second = if span > first { span - first } else { 0 }
+        paned.SetPosition(first)
+    }
+    const known = span > 1
+    const across = if !known { 0 } else { if horizontal { height } else { width } }
+    if horizontal {
+        paned.SetStartChild(tiledWidget(tiles, tree, tree.First(node), first, across, &splits))
+        paned.SetEndChild(tiledWidget(tiles, tree, tree.Second(node), second, across, &splits))
+    } else {
+        paned.SetStartChild(tiledWidget(tiles, tree, tree.First(node), across, first, &splits))
+        paned.SetEndChild(tiledWidget(tiles, tree, tree.Second(node), across, second, &splits))
+    }
+    if !known {
+        discard sit.AddIdle(sit.PriorityDefaultIdle(), fn() bool capture(paned, horizontal, ratio) {
+            if !paned.IsAlive() return false
+            const size = if horizontal { paned.GetWidth() } else { paned.GetHeight() }
+            if size > 1 { paned.SetPosition(dividerPlace(size, ratio)) }
+            false
+        })
+    }
+    paned.AsWidget()
+}
+
+fn newLeafsWindow() leafsWindow {
+    const window = leafsHost().NewWindow(tr("Leafs"), 600, 600)
+    window.SetContentWindowControls(true)
+    if window.FloatingBubbles() {
+        const bar = window.ToolBar()
+        bar.SetIsStatic(false)
+        bar.Box.SetVisible(false)
+    }
+    const box = sit.NewBox(.Horizontal, 0)
+    box.SetHexpand(true)
+    box.SetVexpand(true)
+    const overlay = sit.NewOverlay()
+    overlay.SetHexpand(true)
+    overlay.SetVexpand(true)
+    overlay.SetChild(box)
+    window.SetContent(overlay)
+    window.AddCommand("close", fn() void capture(window) { window.Window.Close() })
+    window.AddToggleCommand("fullscreen", false, fn(on bool) void capture(window) {
+        if on { window.Window.Fullscreen() } else { window.Window.Unfullscreen() }
+    })
+    discard window.Window.OnNotify("fullscreened", fn() void capture(window) { window.SetToggle("fullscreen", window.Window.IsFullscreen()) })
+    leafsWindow {
+        window = window box = box overlay = overlay
+        state = cells.NewCell<windowState>(windowState { tiles = col.NewVec<leafCell>() layout = .None splits = col.NewVec<sit.Paned>() })
+    }
+}
+
+/// The place of a window in a list, or -1.
+fn windowAt(list col.Vec<leafsWindow>, wanted leafsWindow) i32 {
+    var found = -1
+    list.Each(fn(index i32, each leafsWindow) void capture(wanted, &found) {
+        if found < 0 && each.same(wanted) { found = index }
+    })
+    found
+}

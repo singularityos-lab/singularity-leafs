@@ -16,10 +16,9 @@ The bundled list in `data/cheatsheet/commands.md` is written for Leafs. More pag
 
 ## Requirements
 
-- Foundation SDK 1.4.8
+- Foundation SDK
 - Meson and Ninja
-- SIT and libsingularity
-- libsecret
+- SIT and libsinty
 
 ## Build and install
 
@@ -30,7 +29,7 @@ meson install -C build
 ```
 
 The Foundation workspace is at the repository root. Meson builds the
-`leafs` member by default. Distributors can pass an existing executable
+`singularity-leafs` member by default. Distributors can pass an existing executable
 with `-Dfoundation_binary=/absolute/path/to/singularity-leafs`.
 
 ## License

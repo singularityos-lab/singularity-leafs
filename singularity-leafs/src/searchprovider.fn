@@ -1,0 +1,175 @@
+package main
+
+import sinty
+import sinty.collections as col
+import sit.gio as gio
+import std.text
+import texts
+
+fn answerSearch(call sinty.SearchCall) void {
+    if call.Method == "GetInitialResultSet" || call.Method == "GetSubsearchResultSet" {
+        sinty.ReplySearchResults(call, sshResults(call.Terms))
+        return
+    }
+    if call.Method == "GetResultMetas" {
+        describeResults(call)
+        return
+    }
+    if call.Method == "ActivateResult" { openSshTarget(call.Id) }
+    sinty.ReplySearchDone(call)
+}
+
+fn savedSshSessions() col.Vec<sshSession> {
+    const lines = leafsSettings().GetStrv("ssh-sessions")
+    var list = col.NewVec<sshSession>()
+    var index = 0
+    while index < lines.Len() {
+        match readSshSession(lines.At(index)) {
+            Some(found): list.Push(found)
+            None: {}
+        }
+        index += 1
+    }
+    list
+}
+
+/// Finds saved sessions and hosts when the search starts with ssh.
+fn sshResults(terms texts.List) texts.List {
+    var ids = texts.NewList()
+    if terms.Len() == 0 || texts.Lower(terms.At(0)) != "ssh" return ids
+    var words = texts.NewList()
+    var index = 1
+    while index < terms.Len() {
+        words.Append(texts.Lower(terms.At(index)))
+        index += 1
+    }
+    const query = texts.Join(words, " ")
+    savedSshSessions().Each(fn(at i32, session sshSession) void capture(query, &ids) {
+        discard at
+        const found = query == "" || text.Contains(texts.Lower(session.name), query) || text.Contains(texts.Lower(session.host), query)
+        if found { ids.Append("session:" + session.id) }
+    })
+    const hosts = configHosts()
+    index = 0
+    while index < hosts.Len() {
+        const host = hosts.At(index)
+        index += 1
+        if query == "" || text.Contains(texts.Lower(host), query) { ids.Append("host:" + host) }
+    }
+    if query != "" && ids.Len() == 0 && isPlainHost(query) { ids.Append("host:" + query) }
+    ids
+}
+
+fn describeResults(call sinty.SearchCall) void {
+    var metas = sinty.NewSearchMetas()
+    const sessions = savedSshSessions()
+    const known = configHosts()
+    var index = 0
+    while index < call.Ids.Len() {
+        const id = call.Ids.At(index)
+        index += 1
+        if text.StartsWith(id, "session:") {
+            const at = sshIndex(sessions, after(id, 8))
+            if at < 0 { continue }
+            const session = col.At(sessions, at)
+            const where = if session.user != "" { session.address() } else { text.Copy(session.host) }
+            metas.Add(sinty.SearchMeta {
+                Id = text.Copy(id) Name = session.shownName() Description = texts.Replace(tr("Saved session, %s"), "%s", where)
+                Icon = "network-server" Score = 2.0
+            })
+        }
+        if text.StartsWith(id, "host:") {
+            const host = after(id, 5)
+            const listed = known.Contains(host)
+            metas.Add(sinty.SearchMeta {
+                Id = text.Copy(id) Name = host Description = if listed { tr("Host from your SSH configuration") } else { tr("Connect with SSH") }
+                Icon = "network-server" Score = if listed { 1.0 } else { 0.0 }
+            })
+        }
+    }
+    sinty.ReplySearchMetas(call, &metas)
+}
+
+fn isPlainHost(value String) bool {
+    const size = text.ByteLen(value)
+    if size > 253 || text.StartsWith(value, "-") return false
+    var at u64 = 0
+    while at < size {
+        const code = texts.ByteAt(value, at)
+        at += 1
+        const letter = (code >= 48 && code <= 57) || (code >= 65 && code <= 90) || (code >= 97 && code <= 122)
+        if !letter && code != 46 && code != 45 && code != 95 && code != 64 && code != 58 return false
+    }
+    true
+}
+
+/// The hosts named in the SSH configuration.
+fn configHosts() texts.List {
+    var hosts = texts.NewList()
+    readSshConfig(gio.HomeDirectory() + "/.ssh/config", &hosts, 0)
+    hosts
+}
+
+fn readSshConfig(path String, &hosts texts.List, depth i32) void {
+    if depth > 3 return
+    const lines = texts.Split(sinty.ReadTextFile(path), 10)
+    var index = 0
+    while index < lines.Len() {
+        const line = texts.TrimSpace(lines.At(index))
+        index += 1
+        if line == "" || text.StartsWith(line, "#") { continue }
+        const parts = configWords(line)
+        if parts.Len() < 2 { continue }
+        const key = texts.Lower(parts.At(0))
+        var at = 1
+        while at < parts.Len() {
+            const part = parts.At(at)
+            at += 1
+            if key == "host" {
+                const pattern = text.StartsWith(part, "!") || text.Contains(part, "*") || text.Contains(part, "?")
+                if !pattern && !hosts.Contains(part) { hosts.Append(text.Copy(part)) }
+            }
+            if key == "include" {
+                const files = includedFiles(part)
+                var file = 0
+                while file < files.Len() {
+                    readSshConfig(files.At(file), &hosts, depth + 1)
+                    file += 1
+                }
+            }
+        }
+    }
+}
+
+/// Splits a line of the configuration at spaces, tabs and equal signs.
+fn configWords(line String) texts.List {
+    const spaced = texts.Split(texts.Replace(texts.Replace(line, "\t", " "), "=", " "), 32)
+    var words = texts.NewList()
+    var index = 0
+    while index < spaced.Len() {
+        if spaced.At(index) != "" { words.Append(text.Copy(spaced.At(index))) }
+        index += 1
+    }
+    words
+}
+
+fn includedFiles(pattern String) texts.List {
+    var path = text.Copy(pattern)
+    if text.StartsWith(pattern, "~/") {
+        path = gio.HomeDirectory() + "/" + after(pattern, 2)
+    } else {
+        if !text.StartsWith(pattern, "/") { path = gio.HomeDirectory() + "/.ssh/" + pattern }
+    }
+    const slash = findLast(path, "/") else { return texts.NewList() }
+    const folder = texts.Slice(path, 0, slash)
+    const glob = after(path, slash + 1)
+    if !text.Contains(glob, "*") && !text.Contains(glob, "?") return listOf(path)
+    const names = sinty.FolderNames(folder)
+    var files = texts.NewList()
+    var index = 0
+    while index < names.Len() {
+        if sinty.GlobMatch(glob, names.At(index)) { files.Append(folder + "/" + names.At(index)) }
+        index += 1
+    }
+    files
+}

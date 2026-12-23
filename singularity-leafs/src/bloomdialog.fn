@@ -1,0 +1,58 @@
+package main
+
+import sinty
+import sinty.collections as col
+import sit
+import std.text
+import texts
+
+/// Puts the buttons at the bottom of a dialog.
+fn addDialogButtons(dialog sinty.AppDialog, $save fn() void) void {
+    const footer = sit.NewBox(.Horizontal, 12)
+    footer.SetMarginStart(24)
+    footer.SetMarginEnd(24)
+    footer.SetMarginBottom(24)
+    footer.SetHalign(.End)
+    const cancel = sit.NewButtonWithLabel(tr("Cancel"))
+    cancel.AddCssClass("flat")
+    discard cancel.OnClicked(fn() void capture(dialog) { dialog.CloseDialog() })
+    dialog.SetCancelButton(cancel)
+    const accept = sit.NewButtonWithLabel(tr("Save"))
+    accept.AddCssClass("suggested-action")
+    discard accept.OnClicked($save)
+    footer.Append(cancel)
+    footer.Append(accept)
+    dialog.Content.Append(footer)
+}
+
+fn dialogGroup() sinty.PreferencesGroup {
+    const group = sinty.NewPreferencesGroup("")
+    group.Root.SetMarginStart(12)
+    group.Root.SetMarginEnd(12)
+    group.Root.SetMarginTop(12)
+    group.Root.SetMarginBottom(12)
+    group
+}
+
+/// Asks for the name and the command of a bloom; index is its place in the list, or -1 for a new one.
+fn showBloomDialog(index i32) void {
+    const parent = mainLeafsWindow() else { return }
+    const known = savedBlooms()
+    const edited = index >= 0 && index < known.Len()
+    const start = if edited { col.At(known, index) } else { bloomDef { label = "" command = "" } }
+    const dialog = sinty.NewAppDialog(parent.window.Window, if edited { tr("Edit Bloom") } else { tr("New Bloom") }, 420, true)
+    const group = dialogGroup()
+    const label = sinty.NewEntryRow(tr("Label"), start.label)
+    group.AddRow(label.Row)
+    const command = sinty.NewEntryRow(tr("Command"), start.command)
+    group.AddRow(command.Row)
+    dialog.Content.Append(group.Root)
+    addDialogButtons(dialog, fn() void capture(dialog, label, command, index) {
+        const name = texts.TrimSpace(label.Text())
+        const line = texts.TrimSpace(command.Text())
+        if name == "" || line == "" return
+        keepBloom(index, bloomDef { label = name command = line })
+        dialog.CloseDialog()
+    })
+    dialog.OpenDialog()
+}

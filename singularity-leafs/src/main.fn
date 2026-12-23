@@ -1,0 +1,17 @@
+package main
+
+import sinty
+import sinty.i18n as i18n
+
+fn main(args [String]) i32 {
+    i18n.SetLocale("singularity-leafs", i18n.ProgramLocaleDirectory())
+    var hostShell = false
+    for argument in args {
+        if argument == "--host-shell" { hostShell = true }
+    }
+    setHostShellMode(hostShell)
+    sinty.RunApp<leafsApp>(leafsId(), "singularity-leafs", tr("Leafs"), !hostShell, args, fn(host sinty.AppHost) leafsApp {
+        keepHost(host)
+        leafsApp { held = true }
+    })
+}

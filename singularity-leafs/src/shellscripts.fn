@@ -1,0 +1,80 @@
+package main
+
+fn historyScript() String {
+    const script =
+        "if [ -r \"$HOME/.bashrc\" ]; then\n" +
+        "    . \"$HOME/.bashrc\"\n" +
+        "fi\n" +
+        "\n" +
+        "shopt -s histappend\n" +
+        "\n" +
+        "__leafs_history_sync() {\n" +
+        "    local status=$?\n" +
+        "    local command=\"\"\n" +
+        "    if [ \"${__leafs_history_ready:-0}\" = 1 ]; then\n" +
+        "        command=\"$(builtin history 1 2>/dev/null)\"\n" +
+        "        command=\"${command#\"${command%%[![:space:]]*}\"}\"\n" +
+        "        command=\"${command#* }\"\n" +
+        "        command=\"${command#\"${command%%[![:space:]]*}\"}\"\n" +
+        "    fi\n" +
+        "    builtin history -a\n" +
+        "    if [ \"${__leafs_history_ready:-0}\" = 1 ]; then\n" +
+        "        local tmp\n" +
+        "        tmp=\"${LEAFS_COMMAND_STATE_FILE}.tmp.$$\"\n" +
+        "        {\n" +
+        "            printf '%s\\n' \"$status\"\n" +
+        "            printf '%s\\n' \"$command\"\n" +
+        "        } > \"$tmp\"\n" +
+        "        chmod 600 \"$tmp\"\n" +
+        "        mv -f \"$tmp\" \"$LEAFS_COMMAND_STATE_FILE\"\n" +
+        "    else\n" +
+        "        __leafs_history_ready=1\n" +
+        "    fi\n" +
+        "    return \"$status\"\n" +
+        "}\n" +
+        "\n" +
+        "case \"$(declare -p PROMPT_COMMAND 2>/dev/null)\" in\n" +
+        "    \"declare -a\"*) PROMPT_COMMAND=(__leafs_history_sync " +
+        "\"${PROMPT_COMMAND[@]}\") ;;\n" +
+        "    *) PROMPT_COMMAND=\"__leafs_history_sync${PROMPT_COMMAND:+;$PROM" +
+        "PT_COMMAND}\" ;;\n" +
+        "esac\n" +
+        "\n" +
+        promptScript()
+    script
+}
+
+fn promptScript() String {
+    const script =
+        "__leafs_urlencode() {\n" +
+        "    local LC_ALL=C value=\"$1\" encoded=\"\" char index\n" +
+        "    for ((index = 0; index < ${#value}; index++)); do\n" +
+        "        char=\"${value:index:1}\"\n" +
+        "        case \"$char\" in\n" +
+        "            [A-Za-z0-9/._~-]) encoded+=\"$char\" ;;\n" +
+        "            *) printf -v char '%%%02X' \"'$char\";" +
+        " encoded+=\"$char\" ;;\n" +
+        "        esac\n" +
+        "    done\n" +
+        "    printf '%s' \"$encoded\"\n" +
+        "}\n" +
+        "\n" +
+        "__leafs_prompt() {\n" +
+        "    local status=$?\n" +
+        "    printf '\\033]7;file://%s%s\\033\\\\' \"${HOSTNAME}\" \\\n" +
+        "        \"$(__leafs_urlencode \"$PWD\")\"\n" +
+        "    local where='~'\n" +
+        "    [ \"$PWD\" != \"$HOME\" ] && where=${PWD/#$HOME\\//\\~\\/}\n" +
+        "    where=\"${where//[[:cntrl:]]}\"\n" +
+        "    printf '\\033]0;%s@%s:%s\\033\\\\' \"${USER}\" " +
+        "\"${HOSTNAME%%.*}\" \"$where\"\n" +
+        "    return \"$status\"\n" +
+        "}\n" +
+        "\n" +
+        "case \"$(declare -p PROMPT_COMMAND 2>/dev/null)\" in\n" +
+        "    \"declare -a\"*) PROMPT_COMMAND+=(__leafs_prompt) ;;\n" +
+        "    *) PROMPT_COMMAND=\"${PROMPT_COMMAND:+$PROMPT_COMMAND;}" +
+        "__leafs_prompt\" ;;\n" +
+        "esac\n"
+    script
+}

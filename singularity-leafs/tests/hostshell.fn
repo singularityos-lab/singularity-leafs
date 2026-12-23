@@ -1,0 +1,44 @@
+package main
+
+import std.text
+
+fn verify(held bool, what String) void {
+    if !held { fail(what) }
+}
+
+test "the answer to the warning of the host shell" {
+    verify(hostShellJudge("yes") == .Once, "yes")
+    verify(hostShellJudge("  YES ") == .Once, "yes with spaces")
+    verify(hostShellJudge("Yes, Always") == .Always, "yes, always")
+    verify(hostShellJudge("yes always") == .Always, "yes always")
+    verify(hostShellJudge("yes, always remember this") == .Always, "the whole sentence")
+    verify(hostShellJudge("y") == .Refused, "one letter")
+    verify(hostShellJudge("") == .Refused, "nothing")
+    verify(hostShellJudge("yes please") == .Refused, "other words")
+}
+
+test "the warning breaks between words" {
+    verify(hostShellFold("one two three four", 9) == "one two\r\nthree\r\nfour", "plain words")
+    const bold = escape() + "[1m"
+    const plain = escape() + "[0m"
+    verify(hostShellFold("Type " + bold + "\"yes\"" + plain + " now", 10) == "Type " + bold + "\"yes\"" + plain + "\r\nnow", "words with styles")
+    verify(hostShellVisibleLength(escape() + "[1;31mHOST" + plain) == 4, "the length without styles")
+}
+
+test "erasing takes one character" {
+    verify(hostShellWithoutLast("yes") == "ye", "a letter")
+    verify(hostShellWithoutLast("sì") == "s", "a letter with an accent")
+    verify(hostShellWithoutLast("y") == "", "the only letter")
+    verify(hostShellWithoutLast("") == "", "nothing left")
+}
+
+test "the host shell runs fnsh" {
+    const arguments = hostShellArguments()
+    verify(arguments.Len() >= 1, "no command")
+    verify(text.EndsWith(arguments.At(arguments.Len() - 1), "fnsh"), "another shell")
+    var index = 0
+    while index < arguments.Len() {
+        verify(!text.EndsWith(arguments.At(index), "/sh") && !text.EndsWith(arguments.At(index), "bash"), "a shell of the system")
+        index += 1
+    }
+}

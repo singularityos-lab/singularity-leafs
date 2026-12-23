@@ -1,0 +1,24 @@
+format foundation.package/v1
+name singularity.leafs
+version 0.2.0
+language 1
+fcs strict
+target linux
+source src
+test_source tests
+dependency linux ^0.2.20 registry foundation
+dependency reals ^0.1.5 registry foundation
+dependency sit 1.0.0 path ../../libsinty-own/sit/foundation/sit
+dependency sit.gio 1.0.0 path ../../libsinty-own/sit/foundation/gio
+dependency sinty 0.1.62 path ../../libsinty-own/repo/sinty
+dependency sinty.cells 0.1.0 path ../../libsinty-own/repo/cells
+dependency sinty.collections ^0.1.1 registry foundation
+dependency sinty.i18n 0.1.6 path ../../libsinty-own/repo/i18n
+dependency sinty.json 0.1.4 path ../../libsinty-own/repo/json
+dependency sinty.keychain 0.2.0 path ../../libsinty-own/repo/keychain
+dependency sinty.system 0.1.15 path ../../libsinty-own/repo/system
+dependency sinty.terminal 0.1.0 path ../../libsinty-own/repo/terminal
+dependency texts ^0.1.15 registry foundation
+dependency vt ^0.1.0 registry foundation
+native_source native/embed.c
+foreign c leafs-native 0.1.0 path native abi c/v1

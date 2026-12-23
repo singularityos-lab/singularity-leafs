@@ -1,0 +1,205 @@
+package main
+
+import sinty
+import sinty.collections as col
+import sit
+import sit.gio as gio
+import std.text
+import texts
+
+/// Who waits for a moved window to be ready.
+struct moveWait {
+    window leafsWindow
+    code u64
+}
+
+struct leafsState {
+    host Option<sinty.AppHost>
+    settings Option<gio.Settings>
+    desktop Option<gio.Settings>
+    globalMenu Option<sinty.GlobalMenu>
+    menuShown bool
+    ready bool
+    main Option<leafsWindow>
+    flowers col.Vec<leafsWindow>
+    leaves col.Vec<leafPane>
+    remotes col.Vec<sshSession>
+    blooms col.Vec<bloomDef>
+    dock col.Vec<sinty.DockMenu>
+    saveSource u32
+    restoring bool
+    closing bool
+    copyAction Option<sit.SimpleAction>
+    detachAction Option<sit.SimpleAction>
+    startCommand texts.List
+    startDirectory String
+    hostShell bool
+    cascade i32
+    dark i32
+    waits col.Vec<moveWait>
+    settling u32
+}
+
+@threadlocal
+var leafs leafsState = leafsState {
+    host = .None settings = .None desktop = .None globalMenu = .None menuShown = false ready = false main = .None
+    flowers = col.NewVec<leafsWindow>() leaves = col.NewVec<leafPane>() remotes = col.NewVec<sshSession>()
+    blooms = col.NewVec<bloomDef>() dock = col.NewVec<sinty.DockMenu>() saveSource = 0 restoring = false closing = false
+    copyAction = .None detachAction = .None startCommand = texts.NewList() startDirectory = "" hostShell = false cascade = 0 dark = -1
+    waits = col.NewVec<moveWait>() settling = 0
+}
+
+fn leafsId() String { "dev.sinty.leafs" }
+
+fn hostShellMode() bool { leafs.With(fn(held leafsState) bool { held.hostShell }) }
+
+fn setHostShellMode(on bool) void { leafs.Edit(fn(&held leafsState) void capture(on) { held.hostShell = on }) }
+
+fn keepHost(host sinty.AppHost) void {
+    const kept = sinty.AppHost { Application = sinty.ApplicationHandle(host.Application) }
+    leafs.Edit(fn(&held leafsState) void capture($kept) { held.host = .Some(kept) })
+}
+
+fn leafsHost() sinty.AppHost {
+    const host = leafs.With(fn(held leafsState) Option<sinty.AppHost> {
+        match held.host {
+            Some(found): .Some(sinty.AppHost { Application = sinty.ApplicationHandle(found.Application) })
+            None: .None
+        }
+    }) else { panic("Leafs is not running") }
+    host
+}
+
+fn leafsSettings() gio.Settings {
+    const settings = leafs.With(fn(held leafsState) Option<gio.Settings> { held.settings }) else { panic("the settings of Leafs are not installed") }
+    settings
+}
+
+fn desktopSettings() Option<gio.Settings> { leafs.With(fn(held leafsState) Option<gio.Settings> { held.desktop }) }
+
+fn mainLeafsWindow() Option<leafsWindow> {
+    leafs.With(fn(held leafsState) Option<leafsWindow> {
+        match held.main {
+            Some(found): .Some(found.Clone())
+            None: .None
+        }
+    })
+}
+
+fn flowerWindows() col.Vec<leafsWindow> { leafs.With(fn(held leafsState) col.Vec<leafsWindow> { col.CloneVec(held.flowers) }) }
+
+/// Every window, the first one before the flowers.
+fn allWindows() col.Vec<leafsWindow> {
+    var list = col.NewVec<leafsWindow>()
+    match mainLeafsWindow() {
+        Some(found): list.Push(found)
+        None: {}
+    }
+    flowerWindows().Each(fn(index i32, flower leafsWindow) void capture(&list) {
+        discard index
+        list.Push(flower.Clone())
+    })
+    list
+}
+
+fn isMainWindow(window leafsWindow) bool {
+    const main = mainLeafsWindow() else { return false }
+    main.same(window)
+}
+
+fn allLeaves() col.Vec<leafPane> { leafs.With(fn(held leafsState) col.Vec<leafPane> { col.CloneVec(held.leaves) }) }
+
+fn leafById(id String) Option<leafPane> { paneById(allLeaves(), id) }
+
+/// Puts a leaf in the list, after another one when that is known.
+fn listLeaf(pane leafPane, place i32) void {
+    const kept = pane.Clone()
+    leafs.Edit(fn(&held leafsState) void capture(place, $kept) {
+        if place < 0 || place >= held.leaves.Len() {
+            held.leaves.Push(kept)
+            return
+        }
+        held.leaves.Insert(place, kept)
+    })
+}
+
+fn unlistLeaf(pane leafPane) void {
+    leafs.Edit(fn(&held leafsState) void capture(pane) {
+        const at = paneIndex(held.leaves, pane.id)
+        if at >= 0 { held.leaves.RemoveAt(at) }
+    })
+}
+
+/// The window that shows a leaf, or the first window.
+fn windowOf(pane leafPane) Option<leafsWindow> {
+    const windows = allWindows()
+    var index = 0
+    while index < windows.Len() {
+        const each = col.At(windows, index)
+        index += 1
+        if paneIndex(each.leaves(), pane.id) >= 0 return .Some(each)
+    }
+    mainLeafsWindow()
+}
+
+fn cellOf(pane leafPane) Option<leafCell> {
+    const windows = allWindows()
+    var index = 0
+    while index < windows.Len() {
+        const tiles = col.At(windows, index).tiles()
+        index += 1
+        var at = 0
+        while at < tiles.Len() {
+            const tile = col.At(tiles, at)
+            at += 1
+            if tile.holds(pane) return .Some(tile)
+        }
+    }
+    .None
+}
+
+/// The leaf with the keyboard, or the one shown last.
+fn focusedLeaf() Option<leafPane> {
+    const leaves = allLeaves()
+    var index = 0
+    while index < leaves.Len() {
+        const pane = col.At(leaves, index)
+        index += 1
+        if pane.screen.HasFocus() return .Some(pane)
+    }
+    index = 0
+    while index < leaves.Len() {
+        const pane = col.At(leaves, index)
+        index += 1
+        if pane.screen.Widget().IsFocus() return .Some(pane)
+    }
+    const windows = allWindows()
+    index = 0
+    while index < windows.Len() {
+        const tiles = col.At(windows, index).tiles()
+        index += 1
+        var at = tiles.Len() - 1
+        while at >= 0 {
+            const shown = col.At(tiles, at).active()
+            at -= 1
+            if shown.IsSome() return shown
+        }
+    }
+    if leaves.Len() == 0 return .None
+    .Some(col.At(leaves, leaves.Len() - 1))
+}
+
+fn savedBlooms() col.Vec<bloomDef> { leafs.With(fn(held leafsState) col.Vec<bloomDef> { col.CloneVec(held.blooms) }) }
+
+fn sshSessions() col.Vec<sshSession> { leafs.With(fn(held leafsState) col.Vec<sshSession> { col.CloneVec(held.remotes) }) }
+
+fn sshSessionById(id String) Option<sshSession> {
+    const list = sshSessions()
+    var index = 0
+    while index < list.Len() {
+        const each = col.At(list, index)
+        index += 1
+        if id != "" && text.Equal(each.id, id) return .Some(each)
+    }
+    .None
+}
