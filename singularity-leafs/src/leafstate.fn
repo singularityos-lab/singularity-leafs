@@ -1,5 +1,6 @@
 package main
 
+import linux
 import sinty
 import sit.gio as gio
 import std.text
@@ -19,9 +20,18 @@ fn snapshotPath(id String) String { stateDirectory() + "/snapshot-" + id + ".txt
 
 fn commandPath(id String) String { stateDirectory() + "/command-" + id + ".state" }
 
+/// Lets only the person read a file.
+fn makePrivate(path String) bool {
+    match linux.ChangeMode(path, 384) {
+        Ok: true
+        Err(_): false
+    }
+}
+
 /// The environment of the shell of a leaf, with a history of its own.
 fn shellEnvironment(id String) texts.List {
     if !sinty.FileExists(historyPath(id)) { discard sinty.WritePrivateFile(historyPath(id), "") }
+    discard makePrivate(historyPath(id))
     const prompt = stateDirectory() + "/prompt.sh"
     discard sinty.WritePrivateFile(prompt, promptScript())
     const named = sinty.SetEnvironment(sinty.CurrentEnvironment(), "HISTFILE", historyPath(id))

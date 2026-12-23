@@ -56,6 +56,14 @@ fn openBloom(overlay sit.Overlay, label String, command String, directory String
     panel.SetContent(area)
     const shown = screen.Clone()
     const root = panel.Root
+    const left = screen.Clone()
+    discard root.OnUnmap(fn() void capture($left, root) {
+        const gone = left.Clone()
+        discard sit.AddIdle(sit.PriorityDefault(), fn() bool capture($gone, root) {
+            if !root.IsAlive() || root.GetParent().IsNone() { gone.Close() }
+            false
+        })
+    })
     followTerminal(screen, fn(events vte.Events) void capture($shown, overlay, root) {
         if !events.Exited return
         const ended = shown.Clone()
