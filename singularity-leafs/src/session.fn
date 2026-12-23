@@ -128,14 +128,15 @@ fn restoreTiledSession($session own tree.Object, main leafsWindow) void {
         match taken {
             Object(saved): {
                 var fields = saved
+                const tiles = json.TakeArray(&fields, "cells") else { continue }
                 const wantsMain = json.TakeBool(&fields, "main", false)
                 if wantsMain && !restoredMain {
                     restoredMain = true
-                    restoreWindow($fields, main, .None)
+                    restoreTiles($tiles, $fields, main, .None)
                     continue
                 }
                 const flower = newFlowerWindow()
-                restoreWindow($fields, flower, .None)
+                restoreTiles($tiles, $fields, flower, .None)
                 flower.window.Present()
             }
             _: {}
@@ -145,18 +146,19 @@ fn restoreTiledSession($session own tree.Object, main leafsWindow) void {
 
 fn restoreWindow($saved own tree.Object, window leafsWindow, moved Option<sinty.Variant>) void {
     var fields = saved
-    match json.TakeArray(&fields, "cells") {
-        Some(list): {
-            var tiles = list
-            while tiles.Len() > 0 {
-                const taken = tiles.PopFront() else { break }
-                match taken {
-                    Object(tile): restoreTile($tile, window, moved)
-                    _: {}
-                }
-            }
+    const tiles = json.TakeArray(&fields, "cells") else { return }
+    restoreTiles($tiles, $fields, window, moved)
+}
+
+fn restoreTiles($cells own tree.Array, $saved own tree.Object, window leafsWindow, moved Option<sinty.Variant>) void {
+    var fields = saved
+    var tiles = cells
+    while tiles.Len() > 0 {
+        const taken = tiles.PopFront() else { break }
+        match taken {
+            Object(tile): restoreTile($tile, window, moved)
+            _: {}
         }
-        None: {}
     }
     match readLayout(json.TakeObject(&fields, "layout"), cellIds(window.tiles())) {
         Some(layout): window.setLayout(layout)
@@ -191,6 +193,11 @@ fn restoreLeaf($saved own tree.Object, cell leafCell, moved Option<sinty.Variant
     match moved {
         Some(all): { brought = all.Lookup(id) }
         None: {}
+    }
+    if brought.IsSome() {
+        const folder = movedFolder(brought)
+        if folder != "" { directory = sinty.MigrationLocalPath(folder) }
+        if leafById(id).IsSome() { id = gio.UuidStringRandom() }
     }
     if !sinty.IsFolder(directory) { directory = gio.HomeDirectory() }
     const pane = newLeafPane(directory, id, emptyList(), brought)
