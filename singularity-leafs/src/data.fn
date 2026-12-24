@@ -31,7 +31,7 @@ fn installTileIcon() void {
     if sinty.FindData("icons/hicolor/scalable/actions/leaf-tile-drag-symbolic.svg") != "" return
     const root = gio.XdgUserRuntimeDir() + "/leafs-icons"
     const folder = root + "/hicolor/scalable/actions"
-    discard sinty.MakePrivateFolder(folder)
+    discard gio.MkdirWithParents(folder, 448)
     const path = folder + "/leaf-tile-drag-symbolic.svg"
     if sinty.ReadTextFile(path) != embedded(1) { discard sinty.WritePrivateFile(path, embedded(1)) }
     sinty.AddIconSearchPath(root)

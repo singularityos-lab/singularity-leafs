@@ -91,7 +91,7 @@ fn smartPaste(screen vte.TerminalView) void {
         return
     }
     const folder = pasteFolder()
-    discard sinty.MakePrivateFolder(folder)
+    discard gio.MkdirWithParents(folder, 448)
     const path = folder + "/img-" + format.I64(gio.GetRealTime() / 1000000) + "-" + number(nextPaste()) + ".png"
     const shown = screen.Clone()
     screen.Widget().GetClipboard().ReadTexture(fn(image Option<sit.Texture>) void capture($shown, $path) {
