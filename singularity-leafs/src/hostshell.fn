@@ -113,6 +113,14 @@ fn hostShellWithoutLast(typed String) String {
     kept
 }
 
+/// Tells how to use the shell that opens; /etc/xdg/fnsh/config.fn has its help().
+fn hostShellHint() String {
+    const bold = escape() + "[1m"
+    const plain = escape() + "[0m"
+    "The shell is fnsh: commands are Foundation calls, such as ls() or run(\"top\", []). Type " + bold + "help()" + plain +
+        " once inside to see how it works."
+}
+
 /// What the person decided so far.
 enum gateOutcome {
     Waiting
@@ -151,7 +159,8 @@ struct hostShellGate {
         if columns <= 20 { columns = 80 }
         self.terminal.Feed(escape() + "[1;31mHOST SHELL" + escape() + "[0m\r\n\r\n" +
             hostShellFold(hostShellWarning(), columns) + "\r\n\r\n" +
-            hostShellFold(hostShellLimits(), columns) + "\r\n" +
+            hostShellFold(hostShellLimits(), columns) + "\r\n\r\n" +
+            hostShellFold(hostShellHint(), columns) + "\r\n" +
             "\r\n" + hostShellFold(hostShellQuestion(), columns) + "\r\n" +
             "\r\n> ")
         self.state.Edit(fn(&held gateState) void { held.asking = true })
