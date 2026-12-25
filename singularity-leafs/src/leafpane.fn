@@ -32,6 +32,7 @@ struct paneState {
     closing bool
     paused bool
     snapshot u32
+    lastSnapshot i64
     zone sinty.TileZone
     lastOutput i64
     moving bool
@@ -121,8 +122,13 @@ struct leafPane implements col.Cloner<leafPane> {
         const waiting = cells.Read<paneState, bool>(self.state, fn(held paneState) bool { held.closing || held.snapshot != 0 })
         if waiting return
         const pane = self.Clone()
-        const source = sit.AddTimeout(0, 350, fn() bool capture($pane) {
-            pane.state.Edit(fn(&held paneState) void { held.snapshot = 0 })
+        const last = cells.Read<paneState, i64>(self.state, fn(held paneState) i64 { held.lastSnapshot })
+        const recent = gio.GetMonotonicTime() - last < 5000000
+        const source = sit.AddTimeout(0, if recent { 5000 } else { 350 }, fn() bool capture($pane) {
+            pane.state.Edit(fn(&held paneState) void {
+                held.snapshot = 0
+                held.lastSnapshot = gio.GetMonotonicTime()
+            })
             pane.persist()
             false
         })
@@ -132,7 +138,7 @@ struct leafPane implements col.Cloner<leafPane> {
     /// Keeps what the terminal shows for the next start.
     fn persist(self) void {
         const used = self.isDirect() || sinty.FileExists(commandPath(self.id))
-        const kept = snapshotOf(self.screen.Contents(), used) else { return }
+        const kept = snapshotOf(self.screen.RecentContents(1000), used) else { return }
         if !sinty.WritePrivateFile(snapshotPath(self.id), kept) {
             sit.Warning("", "leaf state write failed: " + snapshotPath(self.id))
         }
@@ -314,7 +320,7 @@ fn newLeafPane(directory String, id String, command texts.List, moved Option<sin
     root.SetVexpand(true)
     const state = cells.NewCell<paneState>(paneState {
         remoteHost = remoteHostOf(command) direct = command.Len() > 0 closing = false paused = false snapshot = 0 zone = .Center
-        lastOutput = 0 moving = false movedLine = "" movedPaused = false movedTyped = false movedColumns = 0 deadline = 0
+        lastSnapshot = 0 lastOutput = 0 moving = false movedLine = "" movedPaused = false movedTyped = false movedColumns = 0 deadline = 0
     })
     const screen = newLeafTerminal(6, 6)
     const pane = leafPane {
