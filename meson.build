@@ -98,6 +98,7 @@ elif foundation_binary == ''
     build_env.prepend('CPATH', meson.current_source_dir() / 'data' / 'develop')
   endif
   foundationc = find_program('foundationc')
+  run_command('foundation', 'package', 'prepare', meson.current_source_dir() / 'singularity-leafs', check: true)
   custom_target('singularity-leafs',
     output: 'singularity-leafs',
     command: [foundationc, 'build', meson.current_source_dir() / 'singularity-leafs',
