@@ -2,6 +2,7 @@ package main
 
 import sinty
 import sinty.cells as cells
+import sinty.i18n as i18n
 import sinty.terminal as vte
 import sit
 import sit.gio as gio
@@ -14,18 +15,18 @@ fn hostShellAccent() String { "#9b1c1c" }
 fn shownAccent() String { if hostShellMode() { hostShellAccent() } else { sinty.CurrentAccentHex() } }
 
 fn hostShellWarning() String {
-    "This shell runs directly on Sinty OS, outside the ush sandbox that normally protects your system and your files. Anything you run here can read, change or delete whatever your account can reach. A single mistyped command, such as rm -rf on the wrong folder, can erase your files for good."
+    tr("This shell runs directly on Sinty OS, outside the ush sandbox that normally protects your system and your files. Anything you run here can read, change or delete whatever your account can reach. A single mistyped command, such as rm -rf on the wrong folder, can erase your files for good.")
 }
 
 fn hostShellLimits() String {
-    "Your home and personal folders cannot be deleted from here, and a program that deletes many files is paused until you allow it. That only limits the damage; it does not undo it. Continue only if you know what you are doing."
+    tr("Your home and personal folders cannot be deleted from here, and a program that deletes many files is paused until you allow it. That only limits the damage; it does not undo it. Continue only if you know what you are doing.")
 }
 
 fn hostShellQuestion() String {
     const bold = escape() + "[1m"
     const plain = escape() + "[0m"
-    "Type " + bold + "\"yes\"" + plain + " to continue, or " + bold + "\"yes, always\"" + plain +
-        " to continue and never ask again. Anything else closes this terminal."
+    i18n.Fill2(tr("Type %s to continue, or %s to continue and never ask again. Anything else closes this terminal."),
+        bold + "\"yes\"" + plain, bold + "\"yes, always\"" + plain)
 }
 
 fn hostShellMarker() String { gio.XdgUserConfigDir() + "/singularity/leafs/host-shell-accepted" }
@@ -117,8 +118,8 @@ fn hostShellWithoutLast(typed String) String {
 fn hostShellHint() String {
     const bold = escape() + "[1m"
     const plain = escape() + "[0m"
-    "The shell is fnsh: commands are Foundation calls, such as ls() or run(\"top\", []). Type " + bold + "help()" + plain +
-        " once inside to see how it works."
+    i18n.Fill2(tr("The shell is fnsh: commands are Foundation calls, such as %s. Type %s once inside to see how it works."),
+        "ls(), run(\"top\", [])", bold + "help()" + plain)
 }
 
 /// What the person decided so far.

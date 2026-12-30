@@ -3,17 +3,24 @@ Version=1.0
 Type=Application
 Name=@NAME@
 GenericName=Terminal
+GenericName[it]=Terminale
 Comment=A minimal multi-pane terminal
+Comment[es]=Un terminal sencillo con varios paneles
+Comment[it]=Un terminale essenziale a più riquadri
 Icon=@APP_ID@
 Exec=singularity-leafs
 Terminal=false
 Categories=System;TerminalEmulator;
 X-Sinty-FormFactors=desktop;tablet;phone
 Keywords=terminal;shell;console;leafs;
+Keywords[es]=terminal;shell;consola;leafs;
+Keywords[it]=terminale;shell;console;leafs;
 StartupNotify=true
 StartupWMClass=@APP_ID@
 Actions=new-window;
 
 [Desktop Action new-window]
 Name=New Window
+Name[es]=Nueva ventana
+Name[it]=Nuova finestra
 Exec=singularity-leafs --new-window

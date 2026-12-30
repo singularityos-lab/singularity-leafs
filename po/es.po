@@ -1,0 +1,295 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: singularity-leafs\n"
+"Language: es\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Actual Size"
+msgstr "Tamaño real"
+
+msgid "Actual size"
+msgstr "Tamaño real"
+
+msgid "App Menu"
+msgstr "Menú de la aplicación"
+
+msgid "Blooms"
+msgstr "Blooms"
+
+msgid "Cancel"
+msgstr "Cancelar"
+
+msgid "Cheatsheet"
+msgstr "Guía"
+
+msgid "Clear"
+msgstr "Borrar"
+
+msgid "Clear the screen"
+msgstr "Limpiar la pantalla"
+
+msgid "Click a command to insert it. Words in italics are placeholders to replace."
+msgstr "Haz clic en un comando para insertarlo. Las palabras en cursiva se deben sustituir."
+
+msgid "Close"
+msgstr "Cerrar"
+
+msgid "Close All Leafs"
+msgstr "Cerrar todas las Leafs"
+
+msgid "Close Leaf"
+msgstr "Cerrar la Leaf"
+
+msgid "Close Window"
+msgstr "Cerrar ventana"
+
+msgid "Close the leaf running a command before moving Leafs"
+msgstr "Cierra la Leaf que ejecuta un comando antes de mover Leafs"
+
+msgid "Close the window"
+msgstr "Cerrar la ventana"
+
+msgid "Command"
+msgstr "Orden"
+
+msgid "Command Cheatsheet"
+msgstr "Guía de comandos"
+
+msgid "Command Line"
+msgstr "Línea de órdenes"
+
+msgid "Command pages from <a href=\"https://tldr.sh\">tldr-pages</a>, licensed under <a href=\"https://creativecommons.org/licenses/by/4.0/\">CC BY 4.0</a>."
+msgstr "Páginas de comandos de <a href=\"https://tldr.sh\">tldr-pages</a>, con licencia <a href=\"https://creativecommons.org/licenses/by/4.0/\">CC BY 4.0</a>."
+
+msgid "Complete a command or file name"
+msgstr "Completar un comando o el nombre de un archivo"
+
+msgid "Connect with SSH"
+msgstr "Conectar por SSH"
+
+msgid "Copy"
+msgstr "Copiar"
+
+msgid "Copy the selection"
+msgstr "Copiar la selección"
+
+msgid "Default is 22"
+msgstr "Predeterminado: 22"
+
+msgid "Delete"
+msgstr "Eliminar"
+
+msgid "Delete the previous word"
+msgstr "Borrar la palabra anterior"
+
+msgid "Delete to the end of the line"
+msgstr "Borrar hasta el final de la línea"
+
+msgid "Delete to the start of the line"
+msgstr "Borrar hasta el principio de la línea"
+
+msgid "Detach Leaf to Flower"
+msgstr "Separar la Leaf en un Flower"
+
+#, c-format
+msgid "Disconnect from %s before moving Leafs"
+msgstr "Desconéctate de %s antes de mover Leafs"
+
+msgid "Drag Window"
+msgstr "Arrastrar ventana"
+
+msgid "Edit"
+msgstr "Editar"
+
+msgid "Edit Bloom"
+msgstr "Editar Bloom"
+
+msgid "Edit SSH Session"
+msgstr "Editar la sesión SSH"
+
+msgid "End input or close the shell"
+msgstr "Terminar la entrada o cerrar la shell"
+
+msgid "File"
+msgstr "Archivo"
+
+msgid "Fullscreen"
+msgstr "Pantalla completa"
+
+msgid "Go to the end of the line"
+msgstr "Ir al final de la línea"
+
+msgid "Go to the start of the line"
+msgstr "Ir al principio de la línea"
+
+msgid "Host / IP"
+msgstr "Equipo / IP"
+
+msgid "Host Shell"
+msgstr "Shell del equipo"
+
+msgid "Host from your SSH configuration"
+msgstr "Equipo de tu configuración SSH"
+
+msgid "Insert into the terminal"
+msgstr "Insertar en el terminal"
+
+msgid "Insert the last argument of the previous command"
+msgstr "Insertar el último argumento del comando anterior"
+
+msgid "Label"
+msgstr "Etiqueta"
+
+msgid "Leafs"
+msgstr "Leafs"
+
+msgid "Leafs (Devel)"
+msgstr "Leafs (desarrollo)"
+
+msgid "Move Tile"
+msgstr "Mover el panel"
+
+msgid "Name"
+msgstr "Nombre"
+
+msgid "New Bloom"
+msgstr "Nuevo Bloom"
+
+msgid "New Flower"
+msgstr "Nuevo Flower"
+
+msgid "New Leaf"
+msgstr "Nueva Leaf"
+
+msgid "New SSH Session"
+msgstr "Nueva sesión SSH"
+
+msgid "New Tab"
+msgstr "Pestaña nueva"
+
+msgid "New bloom, a floating terminal"
+msgstr "Nuevo Bloom, un terminal flotante"
+
+msgid "New leaf / tab"
+msgstr "Nueva Leaf / pestaña"
+
+msgid "New leaf beside this one"
+msgstr "Nueva Leaf junto a esta"
+
+msgid "New tab in this leaf"
+msgstr "Nueva pestaña en esta Leaf"
+
+msgid "No Results"
+msgstr "Sin resultados"
+
+msgid "No blooms - click + to add one"
+msgstr "No hay Blooms - haz clic en + para añadir uno"
+
+msgid "No sessions - click + to add one"
+msgstr "No hay sesiones - haz clic en + para añadir una"
+
+msgid "Password"
+msgstr "Contraseña"
+
+msgid "Paste"
+msgstr "Pegar"
+
+msgid "Pause All Leafs"
+msgstr "Pausar todas las Leafs"
+
+msgid "Pause Leaf"
+msgstr "Pausar la Leaf"
+
+msgid "Pause the running command"
+msgstr "Pausar el comando en ejecución"
+
+msgid "Port"
+msgstr "Puerto"
+
+msgid "Quit"
+msgstr "Salir"
+
+msgid "Resume All Leafs"
+msgstr "Reanudar todas las Leafs"
+
+msgid "Resume Leaf"
+msgstr "Reanudar la Leaf"
+
+msgid "SSH Key Path"
+msgstr "Ruta de la clave SSH"
+
+msgid "SSH Sessions"
+msgstr "Sesiones SSH"
+
+msgid "Save"
+msgstr "Guardar"
+
+#, c-format
+msgid "Saved session, %s"
+msgstr "Sesión guardada, %s"
+
+msgid "Search commands and shortcuts"
+msgstr "Buscar comandos y atajos"
+
+msgid "Search the command history"
+msgstr "Buscar en el historial de comandos"
+
+msgid "Select All"
+msgstr "Seleccionar todo"
+
+msgid "Settings"
+msgstr "Ajustes"
+
+msgid "Show or hide this cheatsheet"
+msgstr "Mostrar u ocultar esta guía"
+
+msgid "Stop the running command"
+msgstr "Detener el comando en ejecución"
+
+msgid "Terminal"
+msgstr "Terminal"
+
+msgid "The host shell cannot leave this device"
+msgstr "La shell del equipo no puede salir de este dispositivo"
+
+#, c-format
+msgid "The shell is fnsh: commands are Foundation calls, such as %s. Type %s once inside to see how it works."
+msgstr "La shell es fnsh: los comandos son llamadas de Foundation, como %s. Una vez dentro escribe %s para ver cómo funciona."
+
+msgid "This shell runs directly on Sinty OS, outside the ush sandbox that normally protects your system and your files. Anything you run here can read, change or delete whatever your account can reach. A single mistyped command, such as rm -rf on the wrong folder, can erase your files for good."
+msgstr "Esta shell se ejecuta directamente en Sinty OS, fuera del entorno aislado de ush que normalmente protege el sistema y tus archivos. Lo que ejecutes aquí puede leer, cambiar o eliminar todo lo que tu cuenta alcanza. Un solo comando mal escrito, como rm -rf en la carpeta equivocada, puede borrar tus archivos para siempre."
+
+msgid "Try another command name or a word from what you want to do."
+msgstr "Prueba con otro comando o con una palabra de lo que quieres hacer."
+
+#, c-format
+msgid "Type %s to continue, or %s to continue and never ask again. Anything else closes this terminal."
+msgstr "Escribe %s para continuar, o %s para continuar y no volver a preguntar. Cualquier otra respuesta cierra este terminal."
+
+msgid "Username"
+msgstr "Nombre de usuario"
+
+msgid "View"
+msgstr "Ver"
+
+#, c-format
+msgid "Wait for the command in %s to finish before moving Leafs"
+msgstr "Espera a que termine el comando en %s antes de mover Leafs"
+
+msgid "Your home and personal folders cannot be deleted from here, and a program that deletes many files is paused until you allow it. That only limits the damage; it does not undo it. Continue only if you know what you are doing."
+msgstr "Tu carpeta de inicio y tus carpetas personales no se pueden eliminar desde aquí, y un programa que elimina muchos archivos queda en pausa hasta que lo permitas. Eso solo limita el daño, no lo deshace. Continúa solo si sabes lo que haces."
+
+msgid "Zoom In"
+msgstr "Acercar"
+
+msgid "Zoom Out"
+msgstr "Alejar"
+
+msgid "Zoom in"
+msgstr "Ampliar"
+
+msgid "Zoom out"
+msgstr "Reducir"
