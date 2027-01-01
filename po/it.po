@@ -293,3 +293,51 @@ msgstr "Ingrandisci"
 
 msgid "Zoom out"
 msgstr "Rimpicciolisci"
+
+msgid "Add Leaf"
+msgstr "Aggiungi Leaf"
+
+msgid "Choose Folder"
+msgstr "Scegli cartella"
+
+msgid "Developer Shell"
+msgstr "Shell per sviluppatori"
+
+msgid "Edit Routine"
+msgstr "Modifica routine"
+
+msgid "Folder"
+msgstr "Cartella"
+
+msgid "Folder not found"
+msgstr "Cartella non trovata"
+
+msgid "Leaf %s"
+msgstr "Leaf %s"
+
+msgid "New Routine"
+msgstr "Nuova routine"
+
+msgid "No routines - click + to add one"
+msgstr "Nessuna routine - fai clic su + per aggiungerne una"
+
+msgid "Remove Leaf"
+msgstr "Rimuovi Leaf"
+
+msgid "Routines"
+msgstr "Routine"
+
+msgid "Runs in dsh, after you confirm"
+msgstr "Si apre in dsh, dopo la tua conferma"
+
+msgid "The developer shell (dsh) cannot be opened"
+msgstr "Impossibile aprire la shell per sviluppatori (dsh)"
+
+msgid "The developer shell (dsh) is not enabled"
+msgstr "La shell per sviluppatori (dsh) non è attiva"
+
+msgid "The developer shell (dsh) is not installed"
+msgstr "La shell per sviluppatori (dsh) non è installata"
+
+msgid "Turn it on with: ush dsh enable"
+msgstr "Attivala con: ush dsh enable"

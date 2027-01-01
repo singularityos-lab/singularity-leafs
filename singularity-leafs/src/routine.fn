@@ -1,0 +1,260 @@
+package main
+
+import sinty
+import sinty.cells as cells
+import sinty.collections as col
+import sinty.json as json
+import sit
+import sit.gio as gio
+import std.collections
+import std.json as tree
+import std.text
+import texts
+
+/// One leaf of a routine: where it opens and what it runs there.
+struct routineLeaf implements col.Cloner<routineLeaf> {
+    directory String
+    command String
+    developer bool
+
+    fn Clone(self) routineLeaf {
+        routineLeaf { directory = text.Copy(self.directory) command = text.Copy(self.command) developer = self.developer }
+    }
+
+    /// The line the question of ush shows for this leaf.
+    fn described(self) String {
+        const place = if self.directory == "" { "~" } else { text.Copy(self.directory) }
+        if self.command == "" return place
+        place + ": " + self.command
+    }
+}
+
+/// Some leaves that open together.
+struct routineDef implements col.Cloner<routineDef> {
+    name String
+    leaves col.Vec<routineLeaf>
+
+    fn Clone(self) routineDef { routineDef { name = text.Copy(self.name) leaves = col.CloneVec(self.leaves) } }
+
+    fn saved(self) String {
+        var out = json.NewWriter(false)
+        out.BeginObject()
+        out.SetMemberName("name")
+        out.AddStringValue(self.name)
+        out.SetMemberName("leaves")
+        out.BeginArray()
+        self.leaves.Each(fn(index i32, each routineLeaf) void capture(&out) {
+            discard index
+            out.BeginObject()
+            out.SetMemberName("directory")
+            out.AddStringValue(each.directory)
+            out.SetMemberName("command")
+            out.AddStringValue(each.command)
+            out.SetMemberName("dsh")
+            out.AddBooleanValue(each.developer)
+            out.EndObject()
+        })
+        out.EndArray()
+        out.EndObject()
+        out.Text()
+    }
+
+    /// What the list of routines shows below the name.
+    fn summary(self) String {
+        var parts = texts.NewList()
+        self.leaves.Each(fn(index i32, each routineLeaf) void capture(&parts) {
+            discard index
+            parts.Append(if each.command == "" { each.described() } else { text.Copy(each.command) })
+        })
+        texts.Join(parts, ", ")
+    }
+}
+
+fn readRoutine(source String) Option<routineDef> {
+    const found = parsedObject(source) else { return .None }
+    var object = found
+    const name = json.TakeText(&object, "name", "")
+    var leaves = col.NewVec<routineLeaf>()
+    const list = json.TakeArray(&object, "leaves") else { return .None }
+    var items = list
+    while items.Len() > 0 {
+        const taken = items.PopFront() else { break }
+        match taken {
+            Object(item): {
+                var fields = item
+                leaves.Push(routineLeaf {
+                    directory = json.TakeText(&fields, "directory", "") command = json.TakeText(&fields, "command", "")
+                    developer = json.TakeBool(&fields, "dsh", false)
+                })
+            }
+            _: {}
+        }
+    }
+    if name == "" || leaves.Len() == 0 return .None
+    .Some(routineDef { name = name leaves = leaves })
+}
+
+fn routinesKey() String { "routines" }
+
+fn savedRoutines() col.Vec<routineDef> {
+    var found = col.NewVec<routineDef>()
+    if !gio.SettingsHasKey(leafsSettings(), routinesKey()) return found
+    const saved = leafsSettings().GetStrv(routinesKey())
+    var index = 0
+    while index < saved.Len() {
+        match readRoutine(saved.At(index)) {
+            Some(routine): found.Push($routine)
+            None: {}
+        }
+        index += 1
+    }
+    found
+}
+
+fn saveRoutines(list col.Vec<routineDef>) void {
+    if !gio.SettingsHasKey(leafsSettings(), routinesKey()) return
+    var lines = texts.NewList()
+    list.Each(fn(index i32, each routineDef) void capture(&lines) {
+        discard index
+        lines.Append(each.saved())
+    })
+    discard leafsSettings().SetStrv(routinesKey(), lines)
+}
+
+/// Keeps a routine at a place of the list, or at the end.
+fn keepRoutine(index i32, $made routineDef) void {
+    var list = savedRoutines()
+    if index < 0 || index >= list.Len() {
+        list.Push($made)
+    } else {
+        discard list.RemoveAt(index)
+        list.Insert(index, $made)
+    }
+    saveRoutines(list)
+}
+
+fn deleteRoutine(index i32) void {
+    var list = savedRoutines()
+    if index < 0 || index >= list.Len() return
+    discard list.RemoveAt(index)
+    saveRoutines(list)
+}
+
+/// The folder a person wrote, where ~ stands for the home folder.
+fn routineFolder(written String) String {
+    const place = texts.TrimSpace(written)
+    if place == "" || place == "~" return gio.HomeDirectory()
+    if text.StartsWith(place, "~/") return gio.HomeDirectory() + after(place, 1)
+    place
+}
+
+/// A folder as the dialog shows it, with ~ for the home folder.
+fn shortFolder(path String) String {
+    const home = gio.HomeDirectory()
+    if path == home return "~"
+    if text.StartsWith(path, home + "/") return "~" + after(path, text.ByteLen(home))
+    text.Copy(path)
+}
+
+fn developerShell() String { gio.FindProgramInPath("dsh") }
+
+@threadlocal
+var routineAsking bool = false
+
+fn setRoutineAsking(on bool) void { routineAsking.Edit(fn(&asking bool) void capture(on) { asking = on }) }
+
+fn routineProblem(title String, detail String) void {
+    const parent = mainLeafsWindow() else { return }
+    sinty.NewMessageDialog(parent.window.Window, title, "dialog-warning-symbolic", detail, "").Dialog.OpenDialog()
+}
+
+/// Opens the leaves of a routine, after one question for all its developer shells.
+fn runRoutine(index i32) void {
+    const list = savedRoutines()
+    if index < 0 || index >= list.Len() return
+    const routine = col.At(list, index)
+    if routineAsking.With(fn(asking bool) bool { asking }) return
+    var missing = ""
+    var question = collections.NewQueue<String>()
+    question.Enqueue("ush")
+    question.Enqueue("--confirm-dsh")
+    var developers = 0
+    routine.leaves.Each(fn(at i32, each routineLeaf) void capture(&missing, &question, &developers) {
+        discard at
+        if missing == "" && !sinty.IsFolder(routineFolder(each.directory)) { missing = text.Copy(each.directory) }
+        if !each.developer return
+        developers += 1
+        question.Enqueue(each.described())
+    })
+    if missing != "" {
+        routineProblem(tr("Folder not found"), missing)
+        return
+    }
+    if developers == 0 {
+        openRoutine(routine)
+        return
+    }
+    if developerShell() == "" {
+        routineProblem(tr("The developer shell (dsh) is not installed"), "")
+        return
+    }
+    setRoutineAsking(true)
+    const agreed = routine.Clone()
+    const started = sinty.SpawnWatchedSilent($question, fn(code i32) void capture($agreed) {
+        setRoutineAsking(false)
+        if code == 0 {
+            openRoutine(agreed)
+            return
+        }
+        if code == 3 { routineProblem(tr("The developer shell (dsh) is not enabled"), tr("Turn it on with: ush dsh enable")) }
+    })
+    match started {
+        Ok(_): {}
+        Err(problem): {
+            setRoutineAsking(false)
+            routineProblem(tr("The developer shell (dsh) cannot be opened"), problem)
+        }
+    }
+}
+
+/// Opens the leaves side by side, in place of a leaf where nothing was done yet.
+fn openRoutine(routine routineDef) void {
+    const main = mainLeafsWindow() else { return }
+    main.window.Present()
+    const startId = match focusedLeaf() {
+        Some(pane): text.Copy(pane.id)
+        None: ""
+    }
+    var beside = text.Copy(startId)
+    var index = 0
+    while index < routine.leaves.Len() {
+        const each = col.At(routine.leaves, index)
+        index += 1
+        const command = if each.developer { listOf(developerShell()) } else { texts.NewList() }
+        const pane = insertLeafAfter(leafById(beside), routineFolder(each.directory), command)
+        if each.command != "" { typeWhenReady(pane, each.command) }
+        beside = text.Copy(pane.id)
+    }
+    const first = leafById(startId) else { return }
+    if first.pristine() && !first.busy() { closeLeafLater(first) }
+}
+
+fn routineQuiet() i64 { 300000 }
+
+fn routineLimit() i64 { 15000000 }
+
+/// Types a command once the shell has shown its prompt and is quiet, or after a while.
+fn typeWhenReady(pane leafPane, command String) void {
+    const shown = pane.Clone()
+    const line = text.Copy(command)
+    const deadline = gio.GetMonotonicTime() + routineLimit()
+    discard sit.AddTimeout(0, 50, fn() bool capture($shown, $line, deadline) {
+        if shown.isClosing() return false
+        const now = gio.GetMonotonicTime()
+        const last = cells.Read<paneState, i64>(shown.state, fn(held paneState) i64 { held.lastOutput })
+        const ready = last > 0 && now - last > routineQuiet() && screenLine(shown.screen) != ""
+        if !ready && now < deadline return true
+        shown.screen.Write(line + "\n")
+        false
+    })
+}

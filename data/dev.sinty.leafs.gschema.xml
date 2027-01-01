@@ -36,5 +36,10 @@
       <summary>Saved blooms (JSON)</summary>
       <description>List of registered bloom commands as JSON strings (label, command).</description>
     </key>
+    <key name="routines" type="as">
+      <default>[]</default>
+      <summary>Saved routines (JSON)</summary>
+      <description>List of routines as JSON strings (name, and for every leaf its directory, command and dsh).</description>
+    </key>
   </schema>
 </schemalist>

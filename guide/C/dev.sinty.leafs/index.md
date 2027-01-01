@@ -4,7 +4,7 @@ description: A terminal with tiles, tabs and floating windows.
 ---
 
 - [Leaves, Tabs and Flowers -- Arrange your terminals](arranging)
-- [Blooms and SSH -- Commands and servers you use often](blooms)
+- [Blooms, Routines and SSH -- Commands and servers you use often](blooms)
 - [The Host Shell -- Work outside the sandbox](host-shell)
 - [Keyboard Shortcuts -- Leafs and the command line](shortcuts)
 

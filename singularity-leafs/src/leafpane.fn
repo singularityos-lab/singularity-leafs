@@ -126,9 +126,9 @@ struct leafPane implements col.Cloner<leafPane> {
         const recent = gio.GetMonotonicTime() - last < 5000000
         const source = sit.AddTimeout(0, if recent { 5000 } else { 350 }, fn() bool capture($pane) {
             pane.state.Edit(fn(&held paneState) void {
-                held.snapshot = 0
-                held.lastSnapshot = gio.GetMonotonicTime()
-            })
+                    held.snapshot = 0
+                    held.lastSnapshot = gio.GetMonotonicTime()
+                })
             pane.persist()
             false
         })
@@ -440,6 +440,10 @@ fn buildLeafPane(pane leafPane) void {
     discard remote.OnClicked(fn() void capture(remote) { showSshPopover(remote) })
     const blooms = addPaneBubble(controls, "window-restore-symbolic", tr("Blooms"))
     discard blooms.OnClicked(fn() void capture(blooms) { showBloomPopover(blooms) })
+    if !hostShellMode() {
+        const routines = addPaneBubble(controls, "view-grid-symbolic", tr("Routines"))
+        discard routines.OnClicked(fn() void capture(routines) { showRoutinePopover(routines) })
+    }
     const menu = pane.menuButton
     menu.SetVisible(menuInWindow())
     controls.Add(menu)

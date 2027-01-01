@@ -1,0 +1,162 @@
+package main
+
+import sinty
+import sinty.cells as cells
+import sinty.collections as col
+import sit
+import std.text
+import texts
+
+/// The fields of one leaf in the dialog.
+struct routineFields implements col.Cloner<routineFields> {
+    group sinty.PreferencesGroup
+    folder sinty.EntryRow
+    command sinty.EntryRow
+    developer sinty.SwitchRow
+
+    fn Clone(self) routineFields {
+        routineFields { group = self.group folder = self.folder command = self.command developer = self.developer }
+    }
+}
+
+struct routineForm {
+    fields col.Vec<routineFields>
+}
+
+fn mostRoutineLeaves() i32 { 12 }
+
+fn blankRoutineLeaf() routineLeaf { routineLeaf { directory = "~" command = "" developer = false } }
+
+/// A new routine starts from the leaves that are open now.
+fn routineFromLeaves() routineDef {
+    var leaves = col.NewVec<routineLeaf>()
+    allLeaves().Each(fn(index i32, pane leafPane) void capture(&leaves) {
+        if index >= mostRoutineLeaves() return
+        leaves.Push(routineLeaf { directory = shortFolder(pane.directory()) command = "" developer = false })
+    })
+    if leaves.Len() == 0 { leaves.Push(blankRoutineLeaf()) }
+    routineDef { name = "" leaves = leaves }
+}
+
+/// Names the groups again after one of them went away.
+fn numberFields(form cells.Cell<routineForm>) void {
+    form.With(fn(held routineForm) void {
+        held.fields.Each(fn(index i32, each routineFields) void { each.group.SetTitle(texts.Replace(tr("Leaf %s"), "%s", number(index + 1))) })
+    })
+}
+
+fn addRoutineFields(box sit.Box, form cells.Cell<routineForm>, leaf routineLeaf, window sit.Window) void {
+    const group = dialogGroup()
+    const folder = sinty.NewEntryRow(tr("Folder"), leaf.directory)
+    const browse = quickButton("folder-open-symbolic", tr("Choose Folder"))
+    browse.SetTooltipText(tr("Choose Folder"))
+    folder.AddSuffix(browse)
+    const entry = folder.Entry
+    discard browse.OnClicked(fn() void capture(entry, window) {
+        const dialog = sit.NewFileDialog()
+        dialog.SelectFolderAsync(.Some(window), .None, fn(asked sit.FileDialog, $result sit.FileDialogResult) void capture(entry) {
+                const chosen = asked.SelectFolderFinish($result) else { return }
+                const path = if text.StartsWith(chosen, "file://") { sinty.PathFromUri(chosen) } else { text.Copy(chosen) }
+                if path != "" { entry.SetText(shortFolder(path)) }
+            })
+    })
+    const command = sinty.NewEntryRow(tr("Command"), leaf.command)
+    const developer = sinty.NewSwitchRow(tr("Developer Shell"), tr("Runs in dsh, after you confirm"), leaf.developer)
+    const bin = quickButton("user-trash-symbolic", tr("Remove Leaf"))
+    bin.SetTooltipText(tr("Remove Leaf"))
+    group.AddHeaderSuffix(bin)
+    group.AddRow(folder.Row)
+    group.AddRow(command.Row)
+    if developerShell() != "" || leaf.developer { group.AddRow(developer.Action.Row) }
+    const made = routineFields { group = group folder = folder command = command developer = developer }
+    form.Edit(fn(&held routineForm) void capture(made) { held.fields.Push(made.Clone()) })
+    box.Append(group.Root)
+    numberFields(form)
+    const kept = form.Clone()
+    const root = group.Root
+    discard bin.OnClicked(fn() void capture($kept, box, root) {
+        const removed = cells.Change<routineForm, bool>(kept, fn(&held routineForm) bool capture(root) {
+                if held.fields.Len() < 2 return false
+                var at = -1
+                held.fields.Each(fn(index i32, each routineFields) void capture(root, &at) {
+                        if sameWidget(each.group.Root.Id(), root.Id()) { at = index }
+                    })
+                if at < 0 return false
+                discard held.fields.RemoveAt(at)
+                true
+            })
+        if !removed return
+        box.Remove(root)
+        numberFields(kept)
+    })
+}
+
+fn writtenLeaves(form cells.Cell<routineForm>) col.Vec<routineLeaf> {
+    cells.Read<routineForm, col.Vec<routineLeaf>>(form, fn(held routineForm) col.Vec<routineLeaf> {
+        var leaves = col.NewVec<routineLeaf>()
+        held.fields.Each(fn(index i32, each routineFields) void capture(&leaves) {
+                discard index
+                leaves.Push(routineLeaf {
+                    directory = texts.TrimSpace(each.folder.Text()) command = texts.TrimSpace(each.command.Text())
+                    developer = each.developer.Active()
+                })
+            })
+        leaves
+    })
+}
+
+/// Asks for the name and the leaves of a routine; index is its place in the list, or -1 for a new one.
+fn showRoutineDialog(index i32) void {
+    const parent = mainLeafsWindow() else { return }
+    const known = savedRoutines()
+    const edited = index >= 0 && index < known.Len()
+    const start = if edited { col.At(known, index) } else { routineFromLeaves() }
+    const dialog = sinty.NewAppDialog(parent.window.Window, if edited { tr("Edit Routine") } else { tr("New Routine") }, 460, true)
+    const window = dialog.Window
+    const naming = dialogGroup()
+    const name = sinty.NewEntryRow(tr("Name"), start.name)
+    naming.AddRow(name.Row)
+    const box = sit.NewBox(.Vertical, 0)
+    box.Append(naming.Root)
+    const list = sit.NewBox(.Vertical, 0)
+    box.Append(list)
+    const form = cells.NewCell<routineForm>(routineForm { fields = col.NewVec<routineFields>() })
+    const shown = form.Clone()
+    start.leaves.Each(fn(at i32, each routineLeaf) void capture(list, shown, window) {
+        discard at
+        addRoutineFields(list, shown, each, window)
+    })
+    const scroll = sit.NewScrolledWindow()
+    const adder = sit.NewButtonWithLabel(tr("Add Leaf"))
+    adder.AddCssClass("flat")
+    adder.SetHalign(.Center)
+    adder.SetMarginBottom(12)
+    const grown = form.Clone()
+    discard adder.OnClicked(fn() void capture(list, $grown, window, scroll) {
+        const written = writtenLeaves(grown)
+        if written.Len() >= mostRoutineLeaves() return
+        const last = col.At(written, written.Len() - 1)
+        addRoutineFields(list, grown, routineLeaf { directory = text.Copy(last.directory) command = "" developer = last.developer }, window)
+        discard sit.AddTimeout(0, 50, fn() bool capture(scroll) {
+                const place = scroll.GetVadjustment()
+                place.SetValue(place.GetUpper() - place.GetPageSize())
+                false
+            })
+    })
+    box.Append(adder)
+    scroll.SetPolicy(.Never, .Automatic)
+    scroll.SetMaxContentHeight(520)
+    scroll.SetPropagateNaturalHeight(true)
+    scroll.SetChild(box)
+    dialog.Content.Append(scroll)
+    addDialogButtons(dialog, fn() void capture(dialog, name, $form, index) {
+        const named = texts.TrimSpace(name.Text())
+        if named == "" {
+            discard name.GrabFocus()
+            return
+        }
+        keepRoutine(index, routineDef { name = named leaves = writtenLeaves(form) })
+        dialog.CloseDialog()
+    })
+    dialog.OpenDialog()
+}

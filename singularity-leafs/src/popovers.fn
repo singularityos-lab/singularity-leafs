@@ -10,6 +10,27 @@ import texts
 enum quickKind {
     Remote
     Bloom
+    Routine
+}
+
+/// The words and the icon of a list.
+struct quickWords {
+    title String
+    add String
+    empty String
+    icon String
+}
+
+fn wordsOf(kind quickKind) quickWords {
+    match kind {
+        Remote: quickWords {
+            title = tr("SSH Sessions") add = tr("New SSH Session") empty = tr("No sessions - click + to add one") icon = "network-server-symbolic"
+        }
+        Bloom: quickWords { title = tr("Blooms") add = tr("New Bloom") empty = tr("No blooms - click + to add one") icon = "system-run-symbolic" }
+        Routine: quickWords {
+            title = tr("Routines") add = tr("New Routine") empty = tr("No routines - click + to add one") icon = "view-grid-symbolic"
+        }
+    }
 }
 
 struct quickEntry {
@@ -37,7 +58,21 @@ fn showBloomPopover(anchor sit.Button) void {
     showQuickPopover(anchor, .Bloom, entries)
 }
 
+/// Opens the list of saved routines.
+fn showRoutinePopover(anchor sit.Button) void {
+    var entries = col.NewVec<quickEntry>()
+    savedRoutines().Each(fn(index i32, each routineDef) void capture(&entries) {
+        discard index
+        entries.Push(quickEntry { name = text.Copy(each.name) detail = each.summary() })
+    })
+    showQuickPopover(anchor, .Routine, entries)
+}
+
 fn askQuick(kind quickKind, index i32) void {
+    if kind == .Routine {
+        showRoutineDialog(index)
+        return
+    }
     if kind == .Bloom {
         showBloomDialog(index)
         return
@@ -51,6 +86,10 @@ fn askQuick(kind quickKind, index i32) void {
 }
 
 fn openQuick(kind quickKind, index i32) void {
+    if kind == .Routine {
+        runRoutine(index)
+        return
+    }
     if kind == .Bloom {
         const list = savedBlooms()
         if index >= list.Len() return
@@ -63,22 +102,26 @@ fn openQuick(kind quickKind, index i32) void {
 }
 
 fn deleteQuick(kind quickKind, index i32) void {
-    if kind == .Bloom { deleteBloom(index) } else { deleteSshSession(index) }
+    match kind {
+        Remote: deleteSshSession(index)
+        Bloom: deleteBloom(index)
+        Routine: deleteRoutine(index)
+    }
 }
 
 fn showQuickPopover(anchor sit.Button, kind quickKind, entries col.Vec<quickEntry>) void {
-    const remote = kind == .Remote
+    const shownWords = wordsOf(kind)
     const popover = sit.NewPopover()
     popover.SetParent(anchor)
     popover.SetHasArrow(true)
     discard popover.OnClosed(fn() void capture(popover) {
         discard sit.AddIdle(sit.PriorityDefaultIdle(), fn() bool capture(popover) {
-            if popover.IsAlive() {
-                popover.Unparent()
-                sit.ReleaseWidget(popover)
-            }
-            false
-        })
+                if popover.IsAlive() {
+                    popover.Unparent()
+                    sit.ReleaseWidget(popover)
+                }
+                false
+            })
     })
     const root = sit.NewBox(.Vertical, 0)
     root.SetSizeRequest(290, -1)
@@ -87,12 +130,12 @@ fn showQuickPopover(anchor sit.Button, kind quickKind, entries col.Vec<quickEntr
     header.SetMarginEnd(6)
     header.SetMarginTop(10)
     header.SetMarginBottom(8)
-    const title = sit.NewLabel(if remote { tr("SSH Sessions") } else { tr("Blooms") })
+    const title = sit.NewLabel(shownWords.title)
     title.AddCssClass("heading")
     title.SetHexpand(true)
     title.SetXalign(0.0)
     const adder = sit.NewButtonFromIconName("list-add-symbolic")
-    adder.SetTooltipText(if remote { tr("New SSH Session") } else { tr("New Bloom") })
+    adder.SetTooltipText(shownWords.add)
     adder.AddCssClass("flat")
     adder.SetValign(.Center)
     discard adder.OnClicked(fn() void capture(popover, kind) {
@@ -113,7 +156,7 @@ fn showQuickPopover(anchor sit.Button, kind quickKind, entries col.Vec<quickEntr
     if entries.Len() == 0 {
         const empty = sit.NewListBoxRow()
         empty.SetActivatable(false)
-        const words = sit.NewLabel(if remote { tr("No sessions - click + to add one") } else { tr("No blooms - click + to add one") })
+        const words = sit.NewLabel(shownWords.empty)
         words.SetOpacity(0.5)
         words.SetMarginTop(14)
         words.SetMarginBottom(14)
@@ -149,7 +192,7 @@ fn quickRow(popover sit.Popover, kind quickKind, index i32, entry quickEntry) si
     box.SetMarginEnd(4)
     box.SetMarginTop(6)
     box.SetMarginBottom(6)
-    const icon = sit.NewImageFromIconName(if remote { "network-server-symbolic" } else { "system-run-symbolic" })
+    const icon = sit.NewImageFromIconName(wordsOf(kind).icon)
     icon.SetPixelSize(16)
     icon.SetOpacity(0.7)
     const labels = sit.NewBox(.Vertical, 2)
@@ -165,7 +208,7 @@ fn quickRow(popover sit.Popover, kind quickKind, index i32, entry quickEntry) si
     detail.SetOpacity(0.55)
     labels.Append(name)
     labels.Append(detail)
-    const change = quickButton(if remote { "document-edit-symbolic" } else { "view-more-symbolic" }, tr("Edit"))
+    const change = quickButton(if kind == .Bloom { "view-more-symbolic" } else { "document-edit-symbolic" }, tr("Edit"))
     discard change.OnClicked(fn() void capture(popover, kind, index) {
         popover.Popdown()
         askQuick(kind, index)
